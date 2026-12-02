@@ -1,38 +1,36 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AdminRole } from '../api/types';
+import { PageKey } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, initializing } = useAuth();
+  const { user, initializing, rememberReturnPath } = useAuth();
   const location = useLocation();
 
   if (initializing) return null;
 
   if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    // Remember where to come back to (deep link, expired session) — but not
+    // after a deliberate logout, when the next person may lack access.
+    return <Navigate to="/login" state={rememberReturnPath ? { from: location } : undefined} replace />;
   }
 
   return <>{children}</>;
 }
 
-/** Denies by default: a missing `user` is treated the same as a
- * disallowed role, not as "nothing to check yet". The previous
- * `user && user.role !== ...` form only denied when a user WAS present
- * and had the wrong role — a null/undefined user fell through to
- * rendering children, which happened to be safe only because this is
- * always mounted beneath RequireAuth today. A guard should fail closed
- * on its own, not rely on being composed correctly by every caller. */
-export function RequireRole({ roles, children }: { roles: AdminRole[]; children: ReactNode }) {
-  const { user } = useAuth();
+/** Shows `children` only if the signed-in admin's roles grant `page`;
+ * otherwise sends them to /403. Denies by default: a missing `user` is
+ * treated the same as a missing page, so the guard fails closed on its own
+ * rather than relying on being nested under RequireAuth.
+ *
+ * This is UX only — every API behind these pages checks the same page
+ * access server-side. */
+export function RequirePage({ page, children }: { page: PageKey; children: ReactNode }) {
+  const { hasPage } = useAuth();
 
-  if (!user || !roles.includes(user.role)) {
+  if (!hasPage(page)) {
     return <Navigate to="/403" replace />;
   }
 
   return <>{children}</>;
-}
-
-export function RequireSuperAdmin({ children }: { children: ReactNode }) {
-  return <RequireRole roles={['SuperAdmin']}>{children}</RequireRole>;
 }

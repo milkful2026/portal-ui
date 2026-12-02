@@ -5,14 +5,22 @@ import { AdminRole } from '../api/types';
  * confirmation dialog ... before committing, since this immediately changes
  * their access."
  *
- * A confirmation is required only when the role actually changed. Saving
- * the edit form with the role left unchanged (e.g. only IP/session fields
- * changed) should not prompt a role-change confirmation.
+ * An admin can hold several roles, so a confirmation is required only when
+ * the SET of roles actually changed (case-insensitive, order ignored).
+ * Saving with roles untouched (e.g. only IP/session fields changed) should
+ * not prompt a role-change confirmation.
  */
-export function requiresRoleChangeConfirmation(previousRole: AdminRole, nextRole: AdminRole): boolean {
-  return previousRole !== nextRole;
+export function requiresRoleChangeConfirmation(previousRoles: AdminRole[], nextRoles: AdminRole[]): boolean {
+  const normalize = (roles: AdminRole[]) => [...new Set(roles.map((r) => r.toLowerCase()))].sort().join('\n');
+  return normalize(previousRoles) !== normalize(nextRoles);
 }
 
-export function roleChangeConfirmationMessage(name: string, previousRole: AdminRole, nextRole: AdminRole): string {
-  return `Change ${name}'s role from ${previousRole} to ${nextRole}?`;
+function formatRoles(roles: AdminRole[]): string {
+  // Alphabetical, matching how roles are stored and shown in the table —
+  // not the order they were clicked in.
+  return roles.length > 0 ? [...roles].sort((a, b) => a.localeCompare(b)).join(', ') : 'no roles';
+}
+
+export function roleChangeConfirmationMessage(name: string, previousRoles: AdminRole[], nextRoles: AdminRole[]): string {
+  return `Change ${name}'s roles from ${formatRoles(previousRoles)} to ${formatRoles(nextRoles)}? They will be signed out and their page access changes immediately.`;
 }

@@ -17,7 +17,7 @@ import Paper from '@mui/material/Paper';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useCustomerDetailQuery } from './hooks';
 import CustomerStatusBadge from './CustomerStatusBadge';
-import { formatDate, formatDateTime } from '../../utils/formatters';
+import { formatDateTime } from '../../utils/formatters';
 
 /**
  * Customer detail view (FR-3): profile summary + current status + a
@@ -28,7 +28,7 @@ import { formatDate, formatDateTime } from '../../utils/formatters';
  * (AdminUsersPage, DashboardPage, ForbiddenPage) is a full route, not a
  * drawer-over-a-list, so a route keeps this screen consistent with the
  * app's existing navigation model (back button, shareable/bookmarkable
- * URL, and its own place in RequireRole's route-level gating).
+ * URL, and its own place in RequirePage's route-level gating).
  */
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -37,7 +37,7 @@ export default function CustomerDetailPage() {
   return (
     <Box>
       <Button component={RouterLink} to="/customer-accounts" startIcon={<ArrowBackIcon />} sx={{ mb: 2 }}>
-        Back to Customer Accounts
+        Back to Customers
       </Button>
 
       {isLoading && (
@@ -113,11 +113,8 @@ export default function CustomerDetailPage() {
               <Table role="table" aria-label="Status History">
                 <TableHead>
                   <TableRow>
-                    <TableCell component="th" scope="col">Previous Status</TableCell>
-                    <TableCell component="th" scope="col">New Status</TableCell>
+                    <TableCell component="th" scope="col">Status</TableCell>
                     <TableCell component="th" scope="col">Reason</TableCell>
-                    <TableCell component="th" scope="col">Effective Date</TableCell>
-                    <TableCell component="th" scope="col">Actor</TableCell>
                     <TableCell component="th" scope="col">Timestamp</TableCell>
                   </TableRow>
                 </TableHead>
@@ -129,11 +126,8 @@ export default function CustomerDetailPage() {
                       // createdAt + index is a safe key since this list is
                       // read-only and never reordered by the user.
                       <TableRow key={`${entry.createdAt}-${idx}`}>
-                        <TableCell>{entry.previousStatus ?? '—'}</TableCell>
                         <TableCell>{entry.newStatus}</TableCell>
                         <TableCell>{entry.reason ?? '—'}</TableCell>
-                        <TableCell>{formatDate(entry.effectiveFrom)}</TableCell>
-                        <TableCell>{entry.actorAdminId}</TableCell>
                         <TableCell>{formatDateTime(entry.createdAt)}</TableCell>
                       </TableRow>
                     ))}

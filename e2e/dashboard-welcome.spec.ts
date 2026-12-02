@@ -10,9 +10,11 @@ import { loginAs, SUPER_ADMIN } from './helpers';
 // on both tokens it built, which is exactly why no mocked test caught
 // this; buildMockJwt/handlers.ts now omit it from the access token too,
 // matching the real contract, so this test has real teeth.
-test('Dashboard shows the signed-in admin\'s actual email, not "undefined"', async ({ page }) => {
+test('Header shows the signed-in admin\'s name, not "undefined"', async ({ page }) => {
   await loginAs(page, SUPER_ADMIN);
 
-  await expect(page.getByText(`Welcome, ${SUPER_ADMIN.email}`)).toBeVisible();
+  // The name now comes from GET /v1/admin/me/access (seeded mock admin).
+  await expect(page.getByText('Welcome, Sunita Rao')).toBeVisible();
+  await expect(page.getByText(/undefined/)).toHaveCount(0);
   await expect(page.getByText('undefined')).toHaveCount(0);
 });

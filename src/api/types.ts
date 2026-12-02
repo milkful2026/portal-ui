@@ -11,7 +11,17 @@
  * divergent shapes and so exercised nothing real.
  */
 
-export type AdminRole = 'Ops' | 'Finance' | 'Support' | 'Marketing' | 'SuperAdmin';
+/** A role's name. Roles are data now (a SuperAdmin creates them on the
+ * Roles & Access page), so this is any string, not a fixed union. */
+export type AdminRole = string;
+
+/** The one built-in role: always has every page, can't be edited or deleted. */
+export const SUPER_ADMIN_ROLE = 'SuperAdmin';
+
+/** Portal pages access is granted by. Keys match identity-auth's page
+ * catalog (src/domain/admin_models.py). `users` and `roles` are
+ * SuperAdmin-only and never assignable to other roles. */
+export type PageKey = 'customer_accounts' | 'inventory' | 'catalog' | 'users' | 'roles';
 
 export type AdminStatus = 'Active' | 'Pending' | 'Deactivated';
 
@@ -19,7 +29,8 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: AdminRole;
+  /** Alphabetical. At least one. */
+  roles: AdminRole[];
   status: AdminStatus;
   lastLoginAt: string | null;
   ipAllowlist: string[];
@@ -67,6 +78,12 @@ export const AdminErrorCode = {
   SELF_DEACTIVATION_NOT_ALLOWED: 'SELF_DEACTIVATION_NOT_ALLOWED',
   FORBIDDEN: 'FORBIDDEN',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
+  LAST_SUPER_ADMIN: 'LAST_SUPER_ADMIN',
+  INVALID_PAGE: 'INVALID_PAGE',
+  ROLE_NOT_FOUND: 'ROLE_NOT_FOUND',
+  ROLE_NAME_EXISTS: 'ROLE_NAME_EXISTS',
+  ROLE_IN_USE: 'ROLE_IN_USE',
+  SYSTEM_ROLE_IMMUTABLE: 'SYSTEM_ROLE_IMMUTABLE',
 } as const;
 
 // ---- POST /v1/admin/auth/login ----
@@ -108,14 +125,62 @@ export interface ListAdminUsersResponseData {
 export interface CreateAdminUserRequest {
   name: string;
   email: string;
-  role: AdminRole;
+  roles: AdminRole[];
 }
 
 // ---- PATCH /v1/admin/users/{id} ----
 export interface UpdateAdminUserRequest {
-  role?: AdminRole;
+  /** Replaces the user's whole role list. */
+  roles?: AdminRole[];
   ipAllowlist?: string[];
   maxConcurrentSessions?: number | null;
+}
+
+// ---- GET /v1/admin/me/access ----
+/** Who the signed-in admin is and which pages they can open (the union of
+ * their roles' pages; every page for SuperAdmin). */
+export interface AdminAccess {
+  adminId: string;
+  name: string;
+  email: string;
+  roles: AdminRole[];
+  pages: PageKey[];
+}
+
+// ---- /v1/admin/roles ----
+export interface AdminRoleDefinition {
+  id: string;
+  name: AdminRole;
+  description: string | null;
+  /** The built-in SuperAdmin role. */
+  isSystem: boolean;
+  pages: PageKey[];
+  userCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface PageOption {
+  key: PageKey;
+  label: string;
+}
+
+export interface ListRolesResponseData {
+  items: AdminRoleDefinition[];
+  /** Pages a role can be given, in display order. */
+  pages: PageOption[];
+}
+
+export interface CreateRoleRequest {
+  name: string;
+  description?: string | null;
+  pages: PageKey[];
+}
+
+export interface UpdateRoleRequest {
+  name?: string;
+  description?: string | null;
+  pages?: PageKey[];
 }
 
 export class ApiError extends Error {

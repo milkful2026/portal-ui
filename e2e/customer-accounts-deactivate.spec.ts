@@ -4,8 +4,8 @@ import { loginAs, OPS_ADMIN } from './helpers';
 // Scenario: Ops admin deactivates a customer account (spec §10)
 test('Ops admin deactivates a customer account', async ({ page }) => {
   await loginAs(page, OPS_ADMIN);
-  await page.getByRole('link', { name: 'Customer Accounts' }).click();
-  await expect(page.getByRole('heading', { name: 'Customer Accounts' })).toBeVisible();
+  await page.getByRole('link', { name: 'Customers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
 
   await page.getByLabel('Search').fill('Priya Sharma');
   const row = page.getByRole('row', { name: /Priya Sharma/ });

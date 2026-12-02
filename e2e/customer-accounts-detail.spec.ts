@@ -13,7 +13,7 @@ import { loginAs, OPS_ADMIN } from './helpers';
 // no prior e2e test navigated to this route at all.
 test("Customer detail page shows the account's status history, not a blank page", async ({ page }) => {
   await loginAs(page, OPS_ADMIN);
-  await page.getByRole('link', { name: 'Customer Accounts' }).click();
+  await page.getByRole('link', { name: 'Customers', exact: true }).click();
 
   await page.getByLabel('Search').fill('Meera Nair');
   const row = page.getByRole('row', { name: /Meera Nair/ });

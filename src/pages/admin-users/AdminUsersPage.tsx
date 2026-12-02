@@ -20,12 +20,14 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Stack from '@mui/material/Stack';
 import Drawer from '@mui/material/Drawer';
+import Chip from '@mui/material/Chip';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { AdminRole, AdminStatus, AdminUser } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useAdminUsersQuery, useReactivateAdminMutation } from './hooks';
+import { useRolesQuery } from '../roles/hooks';
 import StatusBadge from './StatusBadge';
 import AdminFormDialog from './AdminFormDialog';
 import DeactivateDialog from './DeactivateDialog';
@@ -33,8 +35,17 @@ import { logAdminAnalyticsEvent } from '../../utils/analytics';
 import { useSnackbar } from 'notistack';
 import { ApiError } from '../../api/types';
 
-const ROLE_OPTIONS: Array<AdminRole | 'All'> = ['All', 'Ops', 'Finance', 'Support', 'Marketing', 'SuperAdmin'];
 const STATUS_OPTIONS: Array<AdminStatus | 'All'> = ['All', 'Active', 'Pending', 'Deactivated'];
+
+function RoleChips({ roles }: { roles: AdminRole[] }) {
+  return (
+    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      {roles.map((r) => (
+        <Chip key={r} label={r} size="small" variant="outlined" />
+      ))}
+    </Stack>
+  );
+}
 
 function formatLastLogin(value: string | null): string {
   if (!value) return 'Never';
@@ -44,6 +55,8 @@ function formatLastLogin(value: string | null): string {
 export default function AdminUsersPage() {
   const { data: admins, isLoading, isError, refetch } = useAdminUsersQuery();
   const { user } = useAuth();
+  const { data: rolesData } = useRolesQuery();
+  const roleNames = useMemo(() => rolesData?.items.map((r) => r.name) ?? [], [rolesData]);
   const { enqueueSnackbar } = useSnackbar();
   const reactivateMutation = useReactivateAdminMutation();
 
@@ -51,7 +64,11 @@ export default function AdminUsersPage() {
   const isTablet = useMediaQuery('(min-width:600px) and (max-width:1023px)');
 
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<AdminRole | 'All'>('All');
+  // '' means "all roles": role names need 2+ characters, so no real role
+  // can collide with it (a role may legitimately be called "All").
+  const [roleFilter, setRoleFilter] = useState<AdminRole | ''>('');
+  // A filtered role that was since renamed or deleted falls back to all.
+  const effectiveRoleFilter = roleFilter && roleNames.includes(roleFilter) ? roleFilter : '';
   const [statusFilter, setStatusFilter] = useState<AdminStatus | 'All'>('All');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showLastLogin, setShowLastLogin] = useState(false);
@@ -68,11 +85,11 @@ export default function AdminUsersPage() {
     const term = search.trim().toLowerCase();
     return admins.filter((a) => {
       const matchesSearch = term === '' || a.name.toLowerCase().includes(term) || a.email.toLowerCase().includes(term);
-      const matchesRole = roleFilter === 'All' || a.role === roleFilter;
+      const matchesRole = effectiveRoleFilter === '' || a.roles.includes(effectiveRoleFilter);
       const matchesStatus = statusFilter === 'All' || a.status === statusFilter;
       return matchesSearch && matchesRole && matchesStatus;
     });
-  }, [admins, search, roleFilter, statusFilter]);
+  }, [admins, search, effectiveRoleFilter, statusFilter]);
 
   function openMenu(e: React.MouseEvent<HTMLElement>, admin: AdminUser) {
     setMenuAnchor(e.currentTarget);
@@ -103,11 +120,13 @@ export default function AdminUsersPage() {
         select
         label="Role"
         size="small"
-        value={roleFilter}
-        onChange={(e) => setRoleFilter(e.target.value as AdminRole | 'All')}
+        value={effectiveRoleFilter}
+        onChange={(e) => setRoleFilter(e.target.value)}
         sx={{ minWidth: 160 }}
+        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
       >
-        {ROLE_OPTIONS.map((r) => (
+        <MenuItem value="">All</MenuItem>
+        {roleNames.map((r) => (
           <MenuItem key={r} value={r}>
             {r}
           </MenuItem>
@@ -137,10 +156,10 @@ export default function AdminUsersPage() {
         sx={{ mb: 3, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}
       >
         <Typography variant="h1" component="h1">
-          Admin Users
+          Users
         </Typography>
         <Button variant="contained" onClick={() => setAddOpen(true)}>
-          Add Admin
+          Add User
         </Button>
       </Stack>
 
@@ -214,9 +233,9 @@ export default function AdminUsersPage() {
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <Box>
                     <Typography variant="subtitle1">{admin.name}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {admin.role}
-                    </Typography>
+                    <Box sx={{ mt: 0.5 }}>
+                      <RoleChips roles={admin.roles} />
+                    </Box>
                     <Box sx={{ mt: 1 }}>
                       <StatusBadge status={admin.status} />
                     </Box>
@@ -233,12 +252,12 @@ export default function AdminUsersPage() {
 
       {!isLoading && !isError && filtered.length > 0 && !isMobile && (
         <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-          <Table role="table" aria-label="Admin Users">
+          <Table role="table" aria-label="Users">
             <TableHead>
               <TableRow>
                 <TableCell component="th" scope="col">Name</TableCell>
                 <TableCell component="th" scope="col">Email</TableCell>
-                <TableCell component="th" scope="col">Role</TableCell>
+                <TableCell component="th" scope="col">Roles</TableCell>
                 <TableCell component="th" scope="col">Status</TableCell>
                 <TableCell component="th" scope="col">
                   {/* Always exactly one header cell for this column, on every
@@ -264,7 +283,9 @@ export default function AdminUsersPage() {
                 <TableRow key={admin.id} hover>
                   <TableCell>{admin.name}</TableCell>
                   <TableCell>{admin.email}</TableCell>
-                  <TableCell>{admin.role}</TableCell>
+                  <TableCell>
+                    <RoleChips roles={admin.roles} />
+                  </TableCell>
                   <TableCell>
                     <StatusBadge status={admin.status} />
                   </TableCell>
@@ -283,7 +304,7 @@ export default function AdminUsersPage() {
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu}>
         <Tooltip
-          title={menuAdmin && user && menuAdmin.id === user.id ? 'You cannot change your own role.' : ''}
+          title={menuAdmin && user && menuAdmin.id === user.id ? 'You cannot change your own roles.' : ''}
         >
           <span>
             <MenuItem
@@ -293,7 +314,7 @@ export default function AdminUsersPage() {
                 closeMenu();
               }}
             >
-              Edit Role
+              Edit Roles
             </MenuItem>
           </span>
         </Tooltip>

@@ -1,6 +1,13 @@
 import { http, HttpResponse } from 'msw';
 import {
+  adminRoles,
   adminUsers,
+  ASSIGNABLE_PAGE_OPTIONS,
+  findRoleByName,
+  nextRoleId,
+  pagesForAdmin,
+  resetAdminRoles,
+  withUserCount,
   appendCatalogAuditEntry,
   appendCustomerHistory,
   appendProductAuditEntry,
@@ -34,8 +41,11 @@ import { checkAdjustmentFloor, computeAvailable, computeStockState } from '../ut
 import {
   AdjustInventoryRequest,
   AdminErrorCode,
-  AdminRole,
+  AdminRoleDefinition,
   AdminUser,
+  PageKey,
+  CreateRoleRequest,
+  UpdateRoleRequest,
   BulkCustomerAction,
   BulkCustomerStatusRequest,
   BulkCustomerStatusResultItem,
@@ -92,11 +102,11 @@ function requireAuth(request: Request): Response | null {
   return null;
 }
 
-/** Decodes the sub/role claims out of this mock's own unsigned JWT
- * (buildMockJwt's shape — header.payload.signature, base64url,
- * `cognito:groups[0]` is the role). Not a real JWT verifier; only ever fed
- * tokens this app itself issued, same trust boundary as requireAuth above. */
-function decodeMockJwt(request: Request): { sub: string; role: AdminRole } | null {
+/** Decodes the `sub` claim out of this mock's own unsigned JWT
+ * (buildMockJwt's shape — header.payload.signature, base64url). Not a real
+ * JWT verifier; only ever fed tokens this app itself issued, same trust
+ * boundary as requireAuth above. */
+function decodeMockJwt(request: Request): { sub: string } | null {
   const header = request.headers.get('Authorization') ?? request.headers.get('authorization');
   if (!header) return null;
   const token = header.replace(/^Bearer\s+/i, '').trim();
@@ -105,57 +115,70 @@ function decodeMockJwt(request: Request): { sub: string; role: AdminRole } | nul
   try {
     const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const payload = JSON.parse(atob(padded)) as { sub?: string; 'cognito:groups'?: AdminRole[] };
-    const role = payload['cognito:groups']?.[0];
-    if (!payload.sub || !role) return null;
-    return { sub: payload.sub, role };
+    const payload = JSON.parse(atob(padded)) as { sub?: string };
+    if (!payload.sub) return null;
+    return { sub: payload.sub };
   } catch {
     return null;
   }
 }
 
-/** Customer-account endpoints require a valid Bearer token AND the FR-1
- * role gate (Ops + SuperAdmin) — per spec §5 "enforced server-side (client-
- * side hiding is UX only, never the authorization boundary)". Mirrors
- * requireAuth's "return the response to send, or null" shape. */
+/** Stand-in for identity-auth's authorizer: resolves the caller's pages
+ * from their roles (live, like production) and 403s unless `page` is one
+ * of them. Client-side hiding is UX only — every mocked endpoint enforces
+ * the same page access the real services do. Returns the response to send,
+ * or null when allowed. */
+function requirePage(request: Request, page: PageKey, forbiddenCode: string): Response | null {
+  const authError = requireAuth(request);
+  if (authError) return authError;
+  const decoded = decodeMockJwt(request);
+  const admin = decoded ? findById(decoded.sub) : undefined;
+  if (!admin || !pagesForAdmin(admin).includes(page)) {
+    return fail(forbiddenCode, 'Permission denied', 403);
+  }
+  return null;
+}
+
 function requireCustomerRole(request: Request): Response | null {
-  const authError = requireAuth(request);
-  if (authError) return authError;
-  const decoded = decodeMockJwt(request);
-  if (!decoded || !(['Ops', 'SuperAdmin'] as AdminRole[]).includes(decoded.role)) {
-    return fail(CustomerErrorCode.FORBIDDEN, 'Permission denied', 403);
-  }
-  return null;
+  return requirePage(request, 'customer_accounts', CustomerErrorCode.FORBIDDEN);
 }
 
-/** Inventory endpoints require a valid Bearer token AND the FR-1 role gate
- * (Ops + SuperAdmin) - identical posture to requireCustomerRole above, per
- * spec section 5 "enforced server-side (client-side hiding is UX only,
- * never the authorization boundary)". This repo has twice now shipped a
- * mock that skipped this kind of check and let a real bug through
- * undetected (see requireAuth's own docstring) - not repeating that here. */
 function requireInventoryRole(request: Request): Response | null {
-  const authError = requireAuth(request);
-  if (authError) return authError;
-  const decoded = decodeMockJwt(request);
-  if (!decoded || !(['Ops', 'SuperAdmin'] as AdminRole[]).includes(decoded.role)) {
-    return fail(InventoryErrorCode.FORBIDDEN, 'Permission denied', 403);
-  }
-  return null;
+  return requirePage(request, 'inventory', InventoryErrorCode.FORBIDDEN);
 }
 
-// MA-157 FR-6: same Ops + SuperAdmin gate as requireInventoryRole above -
-// a separate function (not reused directly) purely so each contract's
-// error-code taxonomy stays independent, same reasoning as every other
-// require*Role helper here.
 function requireCatalogRole(request: Request): Response | null {
-  const authError = requireAuth(request);
-  if (authError) return authError;
-  const decoded = decodeMockJwt(request);
-  if (!decoded || !(['Ops', 'SuperAdmin'] as AdminRole[]).includes(decoded.role)) {
-    return fail(CatalogErrorCode.FORBIDDEN, 'Permission denied', 403);
+  return requirePage(request, 'catalog', CatalogErrorCode.FORBIDDEN);
+}
+
+/** Admin-user and role management are SuperAdmin-only (the `users` and
+ * `roles` pages are never assignable to other roles). */
+function requireUsersPage(request: Request): Response | null {
+  return requirePage(request, 'users', AdminErrorCode.FORBIDDEN);
+}
+
+const ROLE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,49}$/;
+
+/** Validates a role list the way identity-auth's validate_roles does and
+ * returns the stored names (alphabetical), or an error response. */
+function resolveRoleNames(names: string[] | undefined): string[] | Response {
+  if (!names || names.length === 0) {
+    return fail(AdminErrorCode.INVALID_ROLE, 'Select at least one role', 422);
   }
-  return null;
+  const unknown = names.filter((n) => !findRoleByName(n));
+  if (unknown.length > 0) {
+    return fail(AdminErrorCode.INVALID_ROLE, `Unknown role(s): ${unknown.join(', ')}`, 422);
+  }
+  return [...new Set(names.map((n) => findRoleByName(n)!.name))].sort();
+}
+
+function validatePages(pages: string[] | undefined): PageKey[] | Response {
+  const allowed = ASSIGNABLE_PAGE_OPTIONS.map((p) => p.key);
+  const bad = (pages ?? []).filter((p) => !allowed.includes(p as PageKey));
+  if (bad.length > 0) {
+    return fail(AdminErrorCode.INVALID_PAGE, `Unknown or non-assignable page(s): ${bad.join(', ')}`, 422);
+  }
+  return allowed.filter((k) => (pages ?? []).includes(k));
 }
 
 /** Builds the API-facing InventoryItem from the mutable DB record plus its
@@ -328,25 +351,127 @@ export const handlers = [
     pendingLogins.delete(body.challengeToken);
     user.lastLoginAt = new Date().toISOString();
     // email omitted here deliberately — see buildMockJwt's own docstring.
-    const accessToken = buildMockJwt({ sub: user.id, role: user.role });
+    const accessToken = buildMockJwt({ sub: user.id });
     return ok({
       accessToken,
       refreshToken: crypto.randomUUID(),
-      idToken: buildMockJwt({ sub: user.id, email: user.email, role: user.role }),
+      idToken: buildMockJwt({ sub: user.id, email: user.email }),
       expiresIn: 900,
     });
   }),
 
-  http.get('/v1/admin/users', ({ request }) => {
+  http.get('/v1/admin/me/access', ({ request }) => {
     const authError = requireAuth(request);
+    if (authError) return authError;
+    const decoded = decodeMockJwt(request);
+    const admin = decoded ? findById(decoded.sub) : undefined;
+    if (!admin) return fail(AdminErrorCode.UNAUTHENTICATED, 'Authentication required', 401);
+    return ok({ adminId: admin.id, name: admin.name, email: admin.email, roles: admin.roles, pages: pagesForAdmin(admin) });
+  }),
+
+  http.get('/v1/admin/roles', ({ request }) => {
+    const authError = requireUsersPage(request);
+    if (authError) return authError;
+    const sorted = [...adminRoles].sort((a, b) =>
+      a.isSystem === b.isSystem ? a.name.localeCompare(b.name) : a.isSystem ? -1 : 1,
+    );
+    return ok({ items: sorted.map(withUserCount), pages: ASSIGNABLE_PAGE_OPTIONS });
+  }),
+
+  http.post('/v1/admin/roles', async ({ request }) => {
+    const authError = requireUsersPage(request);
+    if (authError) return authError;
+    const body = (await request.json()) as CreateRoleRequest;
+    const name = (body.name ?? '').trim().replace(/\s+/g, ' ');
+    if (!ROLE_NAME_PATTERN.test(name)) {
+      return fail(AdminErrorCode.VALIDATION_ERROR, "Role name must be 2-50 characters: letters, numbers, spaces, '-' or '_'", 422);
+    }
+    if (findRoleByName(name)) {
+      return fail(AdminErrorCode.ROLE_NAME_EXISTS, 'A role with this name already exists', 409);
+    }
+    const pages = validatePages(body.pages);
+    if (pages instanceof Response) return pages;
+    const now = new Date().toISOString();
+    const role: AdminRoleDefinition = {
+      id: nextRoleId(), name, description: body.description?.trim() || null, isSystem: false,
+      pages, userCount: 0, createdAt: now, updatedAt: now,
+    };
+    adminRoles.push(role);
+    return ok(withUserCount(role), 201);
+  }),
+
+  http.patch('/v1/admin/roles/:id', async ({ request, params }) => {
+    const authError = requireUsersPage(request);
+    if (authError) return authError;
+    const role = adminRoles.find((r) => r.id === params.id);
+    if (!role) return fail(AdminErrorCode.ROLE_NOT_FOUND, 'Role not found', 404);
+    if (role.isSystem) {
+      return fail(AdminErrorCode.SYSTEM_ROLE_IMMUTABLE, 'The SuperAdmin role cannot be changed or deleted', 409);
+    }
+    const body = (await request.json()) as UpdateRoleRequest;
+    // Validate every field first, like the real (transactional) backend:
+    // a rejected request must not leave a half-applied change behind.
+    let name: string | undefined;
+    if (body.name !== undefined) {
+      name = body.name.trim().replace(/\s+/g, ' ');
+      if (!ROLE_NAME_PATTERN.test(name)) {
+        return fail(AdminErrorCode.VALIDATION_ERROR, "Role name must be 2-50 characters: letters, numbers, spaces, '-' or '_'", 422);
+      }
+      const clash = findRoleByName(name);
+      if (clash && clash.id !== role.id) {
+        return fail(AdminErrorCode.ROLE_NAME_EXISTS, 'A role with this name already exists', 409);
+      }
+    }
+    let pages: PageKey[] | undefined;
+    if (body.pages !== undefined) {
+      const validated = validatePages(body.pages);
+      if (validated instanceof Response) return validated;
+      pages = validated;
+    }
+
+    if (name !== undefined) {
+      // Users reference roles by id in the real backend, so a rename
+      // carries over to them; mirror that here.
+      const oldName = role.name.toLowerCase();
+      for (const user of adminUsers) {
+        user.roles = user.roles.map((r) => (r.toLowerCase() === oldName ? name! : r)).sort();
+      }
+      role.name = name;
+    }
+    if (body.description !== undefined) role.description = body.description?.trim() || null;
+    if (pages !== undefined) role.pages = pages;
+    role.updatedAt = new Date().toISOString();
+    return ok(withUserCount(role));
+  }),
+
+  http.delete('/v1/admin/roles/:id', ({ request, params }) => {
+    const authError = requireUsersPage(request);
+    if (authError) return authError;
+    const role = adminRoles.find((r) => r.id === params.id);
+    if (!role) return fail(AdminErrorCode.ROLE_NOT_FOUND, 'Role not found', 404);
+    if (role.isSystem) {
+      return fail(AdminErrorCode.SYSTEM_ROLE_IMMUTABLE, 'The SuperAdmin role cannot be changed or deleted', 409);
+    }
+    const inUse = withUserCount(role).userCount;
+    if (inUse > 0) {
+      return fail(AdminErrorCode.ROLE_IN_USE, `Role '${role.name}' is assigned to ${inUse} user(s). Remove it from those users before deleting it.`, 409);
+    }
+    resetAdminRoles(adminRoles.filter((r) => r.id !== role.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get('/v1/admin/users', ({ request }) => {
+    const authError = requireUsersPage(request);
     if (authError) return authError;
     return ok({ items: adminUsers, total: adminUsers.length, page: 1, pageSize: adminUsers.length });
   }),
 
   http.post('/v1/admin/users', async ({ request }) => {
-    const authError = requireAuth(request);
+    const authError = requireUsersPage(request);
     if (authError) return authError;
     const body = (await request.json()) as CreateAdminUserRequest;
+    const roles = resolveRoleNames(body.roles);
+    if (roles instanceof Response) return roles;
     if (findByEmail(body.email)) {
       return fail(AdminErrorCode.ADMIN_EMAIL_EXISTS, 'An admin with this email already exists', 409);
     }
@@ -355,7 +480,7 @@ export const handlers = [
       id: nextId(),
       name: body.name,
       email: body.email,
-      role: body.role,
+      roles,
       status: 'Pending',
       lastLoginAt: null,
       ipAllowlist: [],
@@ -369,14 +494,24 @@ export const handlers = [
   }),
 
   http.patch('/v1/admin/users/:id', async ({ request, params }) => {
-    const authError = requireAuth(request);
+    const authError = requireUsersPage(request);
     if (authError) return authError;
     const user = findById(params.id as string);
     if (!user) {
       return fail(AdminErrorCode.ADMIN_NOT_FOUND, 'Admin user not found', 404);
     }
     const body = (await request.json()) as UpdateAdminUserRequest;
-    if (body.role !== undefined) user.role = body.role;
+    if (body.roles !== undefined) {
+      const roles = resolveRoleNames(body.roles);
+      if (roles instanceof Response) return roles;
+      const stillHasSuperAdmin = adminUsers.some(
+        (a) => a.id !== user.id && a.status === 'Active' && a.roles.includes('SuperAdmin'),
+      );
+      if (user.roles.includes('SuperAdmin') && !roles.includes('SuperAdmin') && !stillHasSuperAdmin) {
+        return fail(AdminErrorCode.LAST_SUPER_ADMIN, 'At least one active SuperAdmin must remain', 409);
+      }
+      user.roles = roles;
+    }
     if (body.ipAllowlist !== undefined) user.ipAllowlist = body.ipAllowlist;
     if (body.maxConcurrentSessions !== undefined) user.maxConcurrentSessions = body.maxConcurrentSessions;
     user.updatedAt = new Date().toISOString();
@@ -384,7 +519,7 @@ export const handlers = [
   }),
 
   http.post('/v1/admin/users/:id/deactivate', ({ request, params }) => {
-    const authError = requireAuth(request);
+    const authError = requireUsersPage(request);
     if (authError) return authError;
     const user = findById(params.id as string);
     if (!user) {
@@ -396,7 +531,7 @@ export const handlers = [
   }),
 
   http.post('/v1/admin/users/:id/reactivate', ({ request, params }) => {
-    const authError = requireAuth(request);
+    const authError = requireUsersPage(request);
     if (authError) return authError;
     const user = findById(params.id as string);
     if (!user) {

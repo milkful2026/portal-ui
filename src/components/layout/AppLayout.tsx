@@ -17,48 +17,37 @@ import GroupIcon from '@mui/icons-material/Group';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import CategoryIcon from '@mui/icons-material/Category';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useAuth } from '../../auth/AuthContext';
 
 const DRAWER_WIDTH = 240;
 
 export default function AppLayout() {
-  const { user, clearSession } = useAuth();
+  const { user, logout, hasPage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useMediaQuery('(max-width:599px)');
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // An entry shows only if the admin's roles grant its page (UX only — the
+  // route guard in App.tsx and every API enforce the same page access).
+  // "Users" (admin staff) and "Customers" stay distinct entries:
+  // the two are easy to conflate and must not be merged.
   const navItems = [
-    { label: 'Dashboard', to: '/', icon: <DashboardIcon /> },
-    ...(user?.role === 'SuperAdmin'
-      ? [{ label: 'Admin Users', to: '/admin-users', icon: <GroupIcon /> }]
-      : []),
-    // FR-1: distinct label/route/icon from "Admin Users" — §9's explicit
-    // naming-collision guard (admin-account management vs. customer-
-    // account management are easy to conflate and must not be merged).
-    ...(user?.role === 'Ops' || user?.role === 'SuperAdmin'
-      ? [{ label: 'Customer Accounts', to: '/customer-accounts', icon: <PeopleAltIcon /> }]
-      : []),
-    // MA-151 FR-1: same Ops + SuperAdmin gate as Customer Accounts above -
-    // other roles see no nav entry at all (client-side UX only; the real
-    // authorization boundary is RequireRole at the route level in App.tsx
-    // plus the server-side check every real endpoint also enforces).
-    ...(user?.role === 'Ops' || user?.role === 'SuperAdmin'
-      ? [{ label: 'Inventory', to: '/inventory', icon: <Inventory2Icon /> }]
-      : []),
-    // MA-157 FR-1: same Ops + SuperAdmin gate as Inventory above - other
-    // roles see no nav entry at all (client-side UX only; the real
-    // authorization boundary is RequireRole at the route level in
-    // App.tsx plus the server-side check every real endpoint enforces).
-    ...(user?.role === 'Ops' || user?.role === 'SuperAdmin'
-      ? [{ label: 'Catalog', to: '/catalog', icon: <CategoryIcon /> }]
-      : []),
-  ];
+    { label: 'Dashboard', to: '/', icon: <DashboardIcon />, page: null },
+    { label: 'Users', to: '/admin-users', icon: <GroupIcon />, page: 'users' as const },
+    { label: 'Roles & Access', to: '/roles', icon: <AdminPanelSettingsIcon />, page: 'roles' as const },
+    { label: 'Customers', to: '/customer-accounts', icon: <PeopleAltIcon />, page: 'customer_accounts' as const },
+    { label: 'Inventory', to: '/inventory', icon: <Inventory2Icon />, page: 'inventory' as const },
+    { label: 'Catalog', to: '/catalog', icon: <CategoryIcon />, page: 'catalog' as const },
+  ].filter((item) => item.page === null || hasPage(item.page));
 
   function handleLogout() {
-    clearSession();
-    navigate('/login');
+    // logout(), not clearSession(): the next person to sign in must not be
+    // sent back to this page, which their roles may not allow.
+    logout();
+    navigate('/login', { replace: true });
   }
 
   const drawerContent = (
@@ -94,12 +83,18 @@ export default function AppLayout() {
             </IconButton>
           )}
           <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-            Milkful Admin Console
+            Freshoza Admin Console
           </Typography>
           {user && (
-            <Button color="inherit" onClick={handleLogout}>
-              Log out
-            </Button>
+            // Welcome line stacked above the Log out button, right-aligned.
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+              <Typography variant="body2" component="div" noWrap sx={{ lineHeight: 1.2 }}>
+                Welcome, {user.name || user.email}
+              </Typography>
+              <Button color="inherit" size="small" onClick={handleLogout} sx={{ py: 0, minWidth: 0 }}>
+                Log out
+              </Button>
+            </Box>
           )}
         </Toolbar>
       </AppBar>
