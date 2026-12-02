@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { inventoryApi } from '../../api/client';
-import { AdjustInventoryRequest, ReceiveStockRequest, StockState } from '../../api/types';
+import { AdjustInventoryRequest, ReceiveStockRequest, SetSellingRequest, StockState } from '../../api/types';
 
 // Namespaced under its own 'list' segment, distinct from
 // inventoryDetailQueryKey/inventoryBatchesQueryKey/inventoryAuditLogQueryKey
@@ -73,6 +73,21 @@ export function useAdjustStockMutation() {
     mutationFn: (payload: AdjustInventoryRequest) => inventoryApi.adjust(payload),
     onSuccess: (updated, variables) => {
       queryClient.setQueryData(inventoryDetailQueryKey(variables.productId), updated);
+      queryClient.invalidateQueries({ queryKey: inventoryAuditLogQueryKey(variables.productId) });
+      queryClient.invalidateQueries({ queryKey: INVENTORY_LIST_QUERY_KEY });
+    },
+  });
+}
+
+/** PATCH /v1/inventory/{productId}/selling. The response's `item` is the
+ * full updated InventoryItem, so the detail cache is set directly; the
+ * list and audit log are refetched. */
+export function useSetSellingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: SetSellingRequest) => inventoryApi.setSelling(payload),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(inventoryDetailQueryKey(variables.productId), data.item);
       queryClient.invalidateQueries({ queryKey: inventoryAuditLogQueryKey(variables.productId) });
       queryClient.invalidateQueries({ queryKey: INVENTORY_LIST_QUERY_KEY });
     },

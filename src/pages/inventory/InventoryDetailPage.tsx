@@ -20,6 +20,7 @@ import AdjustStockDialog from './AdjustStockDialog';
 import ReceiveStockDialog from './ReceiveStockDialog';
 import { useInventoryAuditLogQuery, useInventoryDetailQuery, useProductBatchesQuery } from './hooks';
 import InventoryStockStateBadge from './InventoryStockStateBadge';
+import SellingSwitch from './SellingSwitch';
 import { formatDate, formatDateTime } from '../../utils/formatters';
 
 /**
@@ -85,7 +86,8 @@ export default function InventoryDetailPage() {
             <Typography variant="h1" component="h1">
               {item.productId}
             </Typography>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <SellingSwitch item={item} showLabel />
               <InventoryStockStateBadge state={item.stockState} />
               <Button variant="outlined" size="small" onClick={() => setAdjustOpen(true)}>
                 Adjust
@@ -95,6 +97,13 @@ export default function InventoryDetailPage() {
               </Button>
             </Stack>
           </Stack>
+
+          {item.sellingEnabled === false && (
+            <Alert severity="warning" sx={{ mb: 3 }}>
+              Selling is off. Customers see this product as out of stock and can't order it. Turn Selling back on
+              to make it available again.
+            </Alert>
+          )}
 
           <Card variant="outlined" sx={{ mb: 3 }}>
             <CardContent>

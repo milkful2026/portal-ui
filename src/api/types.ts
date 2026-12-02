@@ -238,6 +238,21 @@ export interface CustomerAccountDetail extends CustomerAccount {
   // side to change at this point and the two were never cross-checked
   // live during parallel implementation.
   statusHistory: CustomerStatusHistoryEntry[];
+  /** Every saved address, default first. */
+  addresses: CustomerAddress[];
+}
+
+export interface CustomerAddress {
+  id: string | null;
+  /** Street lines as entered, e.g. ["Flat 4B", "Sunrise Apartments"]. */
+  lines: string[];
+  landmark: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  isDefault: boolean;
 }
 
 // ---- GET /v1/admin/customers ----
@@ -323,6 +338,21 @@ export interface InventoryItem {
   available: number;
   stockState: StockState;
   lowStockThreshold: number;
+  /** Admin's selling switch. false = shown and sold as out of stock
+   * (available 0) whatever On Hand says. */
+  sellingEnabled: boolean;
+}
+
+// ---- PATCH /v1/inventory/{productId}/selling ----
+export interface SetSellingRequest {
+  productId: string;
+  enabled: boolean;
+  reason?: string;
+}
+
+export interface SetSellingResponseData {
+  item: InventoryItem;
+  auditEntry: unknown | null;
 }
 
 // ---- GET /v1/inventory/{productId}/batches ----

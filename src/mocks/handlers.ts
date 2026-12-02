@@ -22,6 +22,7 @@ import {
   findCustomerById,
   findInventoryRecord,
   getCatalogAuditLog,
+  getCustomerAddresses,
   getCustomerHistory,
   getProductAuditLog,
   getProductBatches,
@@ -187,8 +188,11 @@ function validatePages(pages: string[] | undefined): PageKey[] | Response {
  * for why. */
 function toInventoryItem(record: InventoryRecord): InventoryItem {
   const batches = getProductBatches(record.productId);
-  const available = computeAvailable(record.onHand, record.reserved, batches);
-  const stockState = computeStockState(available, batches);
+  const sellingEnabled = record.sellingEnabled !== false;
+  // Same rule as the real service: selling off = out of stock, available 0,
+  // whatever On Hand says.
+  const available = sellingEnabled ? computeAvailable(record.onHand, record.reserved, batches) : 0;
+  const stockState = sellingEnabled ? computeStockState(available, batches) : 'OUT_OF_STOCK';
   return {
     productId: record.productId,
     onHand: record.onHand,
@@ -196,6 +200,7 @@ function toInventoryItem(record: InventoryRecord): InventoryItem {
     available,
     stockState,
     lowStockThreshold: record.lowStockThreshold,
+    sellingEnabled,
   };
 }
 
@@ -557,7 +562,11 @@ export const handlers = [
     if (!customer) {
       return fail(CustomerErrorCode.CUSTOMER_NOT_FOUND, 'Customer account not found', 404);
     }
-    return ok({ ...customer, statusHistory: getCustomerHistory(customer.id) });
+    return ok({
+      ...customer,
+      statusHistory: getCustomerHistory(customer.id),
+      addresses: getCustomerAddresses(customer.id),
+    });
   }),
 
   http.post('/v1/admin/customers/:id/suspend', async ({ request, params }) => {
@@ -747,6 +756,35 @@ export const handlers = [
       return fail(InventoryErrorCode.PRODUCT_NOT_FOUND, 'Product not found', 404);
     }
     return ok(toInventoryItem(record));
+  }),
+
+  http.patch('/v1/inventory/:productId/selling', async ({ request, params }) => {
+    const authError = requireInventoryRole(request);
+    if (authError) return authError;
+    const record = findInventoryRecord(params.productId as string);
+    if (!record) return fail(InventoryErrorCode.PRODUCT_NOT_FOUND, 'Product not found', 404);
+    const body = (await request.json()) as { enabled?: unknown; reason?: string };
+    if (typeof body.enabled !== 'boolean') {
+      return fail(InventoryErrorCode.VALIDATION_ERROR, 'enabled must be true or false', 400);
+    }
+    const wasEnabled = record.sellingEnabled !== false;
+    if (wasEnabled === body.enabled) return ok({ item: toInventoryItem(record), auditEntry: null });
+
+    record.sellingEnabled = body.enabled;
+    const note = body.enabled ? 'Selling turned on' : 'Selling turned off';
+    const reason = body.reason?.trim();
+    const decoded = decodeMockJwt(request);
+    const auditEntry = {
+      actionType: 'ADJUST' as const,
+      previousOnHand: record.onHand,
+      newOnHand: record.onHand,
+      quantityDelta: 0,
+      reason: reason ? `${note}: ${reason}` : note,
+      actorAdminId: decoded?.sub ?? 'admin-1',
+      createdAt: new Date().toISOString(),
+    };
+    appendProductAuditEntry(record.productId, auditEntry);
+    return ok({ item: toInventoryItem(record), auditEntry });
   }),
 
   http.patch('/v1/inventory', async ({ request }) => {

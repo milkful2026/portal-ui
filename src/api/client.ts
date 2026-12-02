@@ -1,4 +1,6 @@
 import {
+  SetSellingRequest,
+  SetSellingResponseData,
   AdminAccess,
   AdminRoleDefinition,
   CreateRoleRequest,
@@ -39,6 +41,7 @@ import {
   UpdateCatalogCategoryRequest,
   UpdateCatalogProductRequest,
 } from './types';
+import { isTokenExpired } from '../utils/tokenExpiry';
 
 const BASE_URL = '/v1';
 
@@ -50,12 +53,23 @@ const BASE_URL = '/v1';
  * until natural JWT expiry — see MA-129 §9 / user_service.py's own
  * docstring — so there is no immediate 403 to react to on a mid-session
  * role change or deactivation). A 403 from a real permission check
- * (FORBIDDEN) is handled below as an ordinary error, not a forced logout,
- * per services/README.md §5c's 401→re-authenticate / 403→permission-denied
- * mapping. */
+ * (FORBIDDEN) is not a forced logout (services/README.md §5c's
+ * 401→re-authenticate / 403→permission-denied mapping); it fires
+ * onForbidden below so the admin's access is re-checked. */
 let onSessionExpired: (() => void) | null = null;
 export function setOnSessionExpired(cb: (() => void) | null) {
   onSessionExpired = cb;
+}
+
+/** Permission-denied hook, wired up by AuthContext. Fires on any 403 from an
+ * authenticated call: the admin's roles may have changed (or their account
+ * been deactivated) since the page loaded, so AuthContext re-checks their
+ * access. If they've lost the page, its route guard sends them to /403; if
+ * the account is no longer active they're signed out. The request itself
+ * still fails with the server's message. */
+let onForbidden: (() => void) | null = null;
+export function setOnForbidden(cb: (() => void) | null) {
+  onForbidden = cb;
 }
 
 let getAccessToken: () => string | null = () => null;
@@ -76,6 +90,12 @@ async function request<T>(
   if (opts.auth !== false) {
     const token = getAccessToken();
     if (token) {
+      // Check the session before every operation: an expired token would
+      // only be refused by the server, so sign out now instead of sending it.
+      if (isTokenExpired(token)) {
+        onSessionExpired?.();
+        throw new ApiError('UNAUTHENTICATED', 'Your session expired. Please log in again.', 401);
+      }
       headers.Authorization = `Bearer ${token}`;
     }
   }
@@ -89,6 +109,9 @@ async function request<T>(
 
   if (response.status === 401 && opts.auth !== false) {
     onSessionExpired?.();
+  }
+  if (response.status === 403 && opts.auth !== false) {
+    onForbidden?.();
   }
 
   let body: ApiEnvelope<T> | null = null;
@@ -205,6 +228,11 @@ export const inventoryApi = {
     }),
   adjust: (payload: AdjustInventoryRequest) =>
     request<InventoryItem>('/inventory', { method: 'PATCH', body: JSON.stringify(payload) }),
+  setSelling: ({ productId, enabled, reason }: SetSellingRequest) =>
+    request<SetSellingResponseData>(`/inventory/${productId}/selling`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled, reason }),
+    }),
   receive: (payload: ReceiveStockRequest) =>
     request<ReceiveStockResponseData>('/inventory/receive', { method: 'POST', body: JSON.stringify(payload) }),
 };

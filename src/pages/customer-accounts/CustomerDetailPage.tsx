@@ -14,6 +14,8 @@ import TableRow from '@mui/material/TableRow';
 import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import Paper from '@mui/material/Paper';
+import Chip from '@mui/material/Chip';
+import Link from '@mui/material/Link';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useCustomerDetailQuery } from './hooks';
 import CustomerStatusBadge from './CustomerStatusBadge';
@@ -101,6 +103,52 @@ export default function CustomerDetailPage() {
               </Stack>
             </CardContent>
           </Card>
+
+          <Typography variant="h3" sx={{ mb: 2 }}>
+            {customer.addresses.length > 1 ? 'Addresses' : 'Address'}
+          </Typography>
+
+          {customer.addresses.length === 0 ? (
+            <Alert severity="info" sx={{ mb: 3 }}>
+              No address saved yet.
+            </Alert>
+          ) : (
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', mb: 3 }}>
+              {customer.addresses.map((address, idx) => (
+                <Card
+                  key={address.id ?? idx}
+                  variant="outlined"
+                  sx={{ flex: '1 1 280px', maxWidth: { sm: 420 } }}
+                >
+                  <CardContent>
+                    {address.isDefault && <Chip label="Default" size="small" color="primary" sx={{ mb: 1 }} />}
+                    {address.lines.map((line, lineIdx) => (
+                      <Typography key={lineIdx} variant="body1">
+                        {line}
+                      </Typography>
+                    ))}
+                    {address.landmark && (
+                      <Typography variant="body2" color="text.secondary">
+                        Landmark: {address.landmark}
+                      </Typography>
+                    )}
+                    <Typography variant="body1">
+                      {address.city}, {address.state} {address.pincode}
+                    </Typography>
+                    <Link
+                      href={`https://www.google.com/maps?q=${address.lat},${address.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="body2"
+                      sx={{ display: 'inline-block', mt: 1 }}
+                    >
+                      View on map
+                    </Link>
+                  </CardContent>
+                </Card>
+              ))}
+            </Stack>
+          )}
 
           <Typography variant="h3" sx={{ mb: 2 }}>
             Status History
