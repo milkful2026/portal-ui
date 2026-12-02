@@ -16,7 +16,7 @@ interface Props {
 export default function RoleChangeConfirmDialog({ open, message, submitting, onCancel, onConfirm }: Props) {
   return (
     <Dialog open={open} onClose={submitting ? undefined : onCancel} maxWidth="xs" fullWidth>
-      <DialogTitle>Confirm role change</DialogTitle>
+      <DialogTitle>Confirm role changes</DialogTitle>
       <DialogContent>
         <DialogContentText>{message}</DialogContentText>
       </DialogContent>

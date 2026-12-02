@@ -4,7 +4,7 @@ import { loginAs, FINANCE_ADMIN } from './helpers';
 // Scenario: Non-Ops, non-SuperAdmin cannot see Catalog (spec section 10)
 test('Finance admin does not see Catalog nav and is redirected on direct URL access', async ({ page }) => {
   await loginAs(page, FINANCE_ADMIN);
-  await expect(page.getByText('Signed in as Finance.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
 
   await expect(page.getByRole('link', { name: 'Catalog' })).toHaveCount(0);
 

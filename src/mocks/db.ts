@@ -1,5 +1,9 @@
 import {
+  AdminRoleDefinition,
   AdminUser,
+  PageKey,
+  PageOption,
+  SUPER_ADMIN_ROLE,
   CatalogAuditLogEntry,
   CatalogCategory,
   CatalogProduct,
@@ -20,8 +24,8 @@ export let adminUsers: AdminUser[] = [
   {
     id: 'admin-1',
     name: 'Sunita Rao',
-    email: 'superadmin@milkful.test',
-    role: 'SuperAdmin',
+    email: 'superadmin@freshoza.in',
+    roles: ['SuperAdmin'],
     status: 'Active',
     lastLoginAt: '2026-09-14T09:12:00.000Z',
     ipAllowlist: [],
@@ -33,8 +37,8 @@ export let adminUsers: AdminUser[] = [
   {
     id: 'admin-2',
     name: 'Vikram Shah',
-    email: 'ops@milkful.test',
-    role: 'Ops',
+    email: 'ops@freshoza.in',
+    roles: ['Ops'],
     status: 'Active',
     lastLoginAt: '2026-09-15T08:03:00.000Z',
     ipAllowlist: [],
@@ -46,8 +50,8 @@ export let adminUsers: AdminUser[] = [
   {
     id: 'admin-3',
     name: 'Priya Nair',
-    email: 'finance@milkful.test',
-    role: 'Finance',
+    email: 'finance@freshoza.in',
+    roles: ['Finance'],
     status: 'Active',
     lastLoginAt: null,
     ipAllowlist: [],
@@ -59,8 +63,8 @@ export let adminUsers: AdminUser[] = [
   {
     id: 'admin-4',
     name: 'Arjun Mehta',
-    email: 'support@milkful.test',
-    role: 'Support',
+    email: 'support@freshoza.in',
+    roles: ['Support'],
     status: 'Pending',
     lastLoginAt: null,
     ipAllowlist: [],
@@ -72,8 +76,8 @@ export let adminUsers: AdminUser[] = [
   {
     id: 'admin-5',
     name: 'Divya Iyer',
-    email: 'marketing@milkful.test',
-    role: 'Marketing',
+    email: 'marketing@freshoza.in',
+    roles: ['Marketing'],
     status: 'Deactivated',
     lastLoginAt: '2026-08-01T11:45:00.000Z',
     ipAllowlist: [],
@@ -99,6 +103,54 @@ export function findById(id: string): AdminUser | undefined {
 let idCounter = adminUsers.length + 1;
 export function nextId(): string {
   return `admin-${idCounter++}`;
+}
+
+/** Mirrors identity-auth's page catalog (admin_models.py ASSIGNABLE_PAGES). */
+export const ASSIGNABLE_PAGE_OPTIONS: PageOption[] = [
+  { key: 'customer_accounts', label: 'Customer Accounts' },
+  { key: 'inventory', label: 'Inventory' },
+  { key: 'catalog', label: 'Catalog' },
+];
+const ALL_PAGES: PageKey[] = [...ASSIGNABLE_PAGE_OPTIONS.map((p) => p.key), 'users', 'roles'];
+
+/** In-memory roles, seeded like migration 0003. `userCount` is computed on
+ * read (see withUserCount), never stored. */
+export let adminRoles: AdminRoleDefinition[] = [
+  { id: 'role-superadmin', name: SUPER_ADMIN_ROLE, description: 'Full access, including user and role management', isSystem: true, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
+  { id: 'role-ops', name: 'Ops', description: 'Day-to-day operations', isSystem: false, pages: ['customer_accounts', 'inventory', 'catalog'], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
+  { id: 'role-finance', name: 'Finance', description: null, isSystem: false, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
+  { id: 'role-support', name: 'Support', description: null, isSystem: false, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
+  { id: 'role-marketing', name: 'Marketing', description: null, isSystem: false, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
+];
+
+export function resetAdminRoles(next: AdminRoleDefinition[]) {
+  adminRoles = next;
+}
+
+export function findRoleByName(name: string): AdminRoleDefinition | undefined {
+  return adminRoles.find((r) => r.name.toLowerCase() === name.toLowerCase());
+}
+
+export function withUserCount(role: AdminRoleDefinition): AdminRoleDefinition {
+  const lower = role.name.toLowerCase();
+  return {
+    ...role,
+    pages: role.isSystem ? ASSIGNABLE_PAGE_OPTIONS.map((p) => p.key) : role.pages,
+    userCount: adminUsers.filter((u) => u.roles.some((r) => r.toLowerCase() === lower)).length,
+  };
+}
+
+/** Same rule as identity-auth's resolve_pages: every page for SuperAdmin,
+ * else the union of the admin's roles' pages, in catalog order. */
+export function pagesForAdmin(admin: AdminUser): PageKey[] {
+  if (admin.roles.includes(SUPER_ADMIN_ROLE)) return ALL_PAGES;
+  const granted = new Set(admin.roles.flatMap((name) => findRoleByName(name)?.pages ?? []));
+  return ASSIGNABLE_PAGE_OPTIONS.map((p) => p.key).filter((k) => granted.has(k));
+}
+
+let roleIdCounter = 1;
+export function nextRoleId(): string {
+  return `role-custom-${roleIdCounter++}`;
 }
 
 /**

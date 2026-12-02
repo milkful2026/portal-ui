@@ -9,6 +9,9 @@ import MenuItem from '@mui/material/MenuItem';
 import Button from '@mui/material/Button';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
+import Chip from '@mui/material/Chip';
+import Checkbox from '@mui/material/Checkbox';
+import ListItemText from '@mui/material/ListItemText';
 import { useSnackbar } from 'notistack';
 import { AdminErrorCode, AdminRole, AdminUser, ApiError } from '../../api/types';
 import { validateCidrField, parseCidrList } from '../../utils/cidr';
@@ -16,9 +19,8 @@ import { validateMaxSessionsField, parseMaxSessions } from '../../utils/maxSessi
 import { requiresRoleChangeConfirmation, roleChangeConfirmationMessage } from '../../utils/roleChange';
 import { logAdminAnalyticsEvent } from '../../utils/analytics';
 import { useCreateAdminMutation, useUpdateAdminMutation } from './hooks';
+import { useRolesQuery } from '../roles/hooks';
 import RoleChangeConfirmDialog from './RoleChangeConfirmDialog';
-
-const ROLES: AdminRole[] = ['Ops', 'Finance', 'Support', 'Marketing', 'SuperAdmin'];
 
 interface Props {
   open: boolean;
@@ -34,7 +36,17 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
 
   const [name, setName] = useState(admin?.name ?? '');
   const [email, setEmail] = useState(admin?.email ?? '');
-  const [role, setRole] = useState<AdminRole>(admin?.role ?? 'Ops');
+  const [roles, setRoles] = useState<AdminRole[]>(admin?.roles ?? []);
+  const [rolesError, setRolesError] = useState<string | null>(null);
+  const {
+    data: rolesData,
+    isLoading: rolesLoading,
+    isError: rolesFailed,
+    refetch: refetchRoles,
+  } = useRolesQuery();
+  // Without the role list nobody can pick a role, so saving is blocked.
+  const rolesUnavailable = rolesLoading || rolesFailed;
+  const roleDefinitions = rolesData?.items ?? [];
   const [ipAllowlist, setIpAllowlist] = useState((admin?.ipAllowlist ?? []).join(', '));
   const [maxSessions, setMaxSessions] = useState(
     admin?.maxConcurrentSessions != null ? String(admin.maxConcurrentSessions) : '',
@@ -51,7 +63,8 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
   function resetAndClose() {
     setName('');
     setEmail('');
-    setRole('Ops');
+    setRoles([]);
+    setRolesError(null);
     setIpAllowlist('');
     setMaxSessions('');
     setEmailError(null);
@@ -67,13 +80,13 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
       const updated = await updateMutation.mutateAsync({
         id: admin!.id,
         payload: {
-          role,
+          roles,
           ipAllowlist: valid,
           maxConcurrentSessions: parseMaxSessions(maxSessions),
         },
       });
       logAdminAnalyticsEvent(
-        requiresRoleChangeConfirmation(admin!.role, role) ? 'admin_user.role_changed' : 'admin_user.session_ip_updated',
+        requiresRoleChangeConfirmation(admin!.roles, roles) ? 'admin_user.role_changed' : 'admin_user.session_ip_updated',
         updated.id,
       );
       enqueueSnackbar('Admin account updated.', { variant: 'success' });
@@ -92,14 +105,16 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
     setFormError(null);
     setEmailError(null);
 
+    const rolesValidation = roles.length === 0 ? 'Select at least one role.' : null;
+    setRolesError(rolesValidation);
     const cidrValidation = validateCidrField(ipAllowlist);
     setCidrError(cidrValidation);
     const maxSessionsValidation = isEdit ? validateMaxSessionsField(maxSessions) : null;
     setMaxSessionsError(maxSessionsValidation);
-    if (cidrValidation || maxSessionsValidation) return;
+    if (rolesValidation || cidrValidation || maxSessionsValidation) return;
 
     if (isEdit) {
-      if (requiresRoleChangeConfirmation(admin!.role, role)) {
+      if (requiresRoleChangeConfirmation(admin!.roles, roles)) {
         setPendingRoleChange(true);
         return;
       }
@@ -108,7 +123,7 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
     }
 
     try {
-      const created = await createMutation.mutateAsync({ name, email, role });
+      const created = await createMutation.mutateAsync({ name, email, roles });
       logAdminAnalyticsEvent('admin_user.created', created.id);
       enqueueSnackbar(`Admin account created. An invitation has been sent to ${created.email}.`, {
         variant: 'success',
@@ -130,11 +145,23 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
   return (
     <>
       <Dialog open={open} onClose={submitting ? undefined : resetAndClose} fullWidth maxWidth="sm">
-        <DialogTitle>{isEdit ? 'Edit Role' : 'Add Admin'}</DialogTitle>
+        <DialogTitle>{isEdit ? 'Edit Roles' : 'Add User'}</DialogTitle>
         <Box component="form" onSubmit={handleSubmit} noValidate>
           <DialogContent>
             <Stack spacing={2}>
               {formError && <Alert severity="error">{formError}</Alert>}
+              {rolesFailed && (
+                <Alert
+                  severity="error"
+                  action={
+                    <Button color="inherit" size="small" onClick={() => refetchRoles()}>
+                      Retry
+                    </Button>
+                  }
+                >
+                  Couldn't load the list of roles, so roles can't be chosen right now.
+                </Alert>
+              )}
               <TextField
                 label="Name"
                 fullWidth
@@ -157,16 +184,42 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
               />
               <TextField
                 select
-                label="Role"
+                label="Roles"
                 fullWidth
                 required
                 autoFocus={isEdit}
-                value={role}
-                onChange={(e) => setRole(e.target.value as AdminRole)}
+                value={roles}
+                disabled={rolesUnavailable}
+                error={Boolean(rolesError)}
+                helperText={
+                  rolesError ??
+                  "A user can open every page any of their roles allows. Manage roles on the Roles & Access page."
+                }
+                onChange={(e) => {
+                  const value = e.target.value as unknown as AdminRole[] | string;
+                  setRoles(typeof value === 'string' ? value.split(',') : value);
+                  setRolesError(null);
+                }}
+                slotProps={{
+                  select: {
+                    multiple: true,
+                    renderValue: (selected) => (
+                      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                        {(selected as AdminRole[]).map((r) => (
+                          <Chip key={r} label={r} size="small" />
+                        ))}
+                      </Stack>
+                    ),
+                  },
+                }}
               >
-                {ROLES.map((r) => (
-                  <MenuItem key={r} value={r}>
-                    {r}
+                {roleDefinitions.map((r) => (
+                  <MenuItem key={r.id} value={r.name}>
+                    <Checkbox checked={roles.includes(r.name)} size="small" />
+                    <ListItemText
+                      primary={r.name}
+                      secondary={r.isSystem ? 'Full access, including users and roles' : r.description}
+                    />
                   </MenuItem>
                 ))}
               </TextField>
@@ -209,7 +262,7 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
             <Button onClick={resetAndClose} disabled={submitting}>
               Cancel
             </Button>
-            <Button type="submit" variant="contained" disabled={submitting}>
+            <Button type="submit" variant="contained" disabled={submitting || rolesUnavailable}>
               {isEdit ? 'Save' : 'Create'}
             </Button>
           </DialogActions>
@@ -219,7 +272,7 @@ export default function AdminFormDialog({ open, onClose, admin }: Props) {
       {isEdit && (
         <RoleChangeConfirmDialog
           open={pendingRoleChange}
-          message={roleChangeConfirmationMessage(admin!.name, admin!.role, role)}
+          message={roleChangeConfirmationMessage(admin!.name, admin!.roles, roles)}
           submitting={submitting}
           onCancel={() => setPendingRoleChange(false)}
           onConfirm={async () => {

@@ -1,90 +1,108 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { jwtDecode } from 'jwt-decode';
-import { AdminRole } from '../api/types';
-import { setAccessTokenGetter, setOnSessionExpired } from '../api/client';
+import { AdminAccess, AdminRole, ApiError, PageKey } from '../api/types';
+import { adminAccessApi, setAccessTokenGetter, setOnSessionExpired } from '../api/client';
 
 const ACCESS_TOKEN_STORAGE_KEY = 'portal-ui.accessToken';
 const ID_TOKEN_STORAGE_KEY = 'portal-ui.idToken';
 
-interface DecodedAdminToken {
+interface DecodedIdToken {
   sub: string;
   email: string;
-  'cognito:groups': AdminRole[];
   exp: number;
 }
 
 export interface AuthUser {
+  /** Database id, matching AdminUser.id. */
   id: string;
   email: string;
-  role: AdminRole;
+  name: string;
+  /** Every role the admin holds, alphabetical. */
+  roles: AdminRole[];
+  /** Pages the admin can open: the union of their roles' pages. */
+  pages: PageKey[];
 }
 
 interface AuthContextValue {
+  /** Null until signed in AND the admin's page access has loaded. */
   user: AuthUser | null;
   accessToken: string | null;
-  /** True once the initial token-from-storage check has completed. */
+  /** True while restoring a stored session or loading page access — route
+   * guards wait instead of redirecting. */
   initializing: boolean;
   /** Set after JWT expiry/403-role-change forces a redirect, cleared on next login attempt. */
   sessionMessage: string | null;
   setSession: (accessToken: string, idToken: string) => void;
   clearSession: (message?: string) => void;
+  /** Deliberate sign-out: unlike an expired session, the next login does
+   * not return to the page the previous admin was on (their access may
+   * differ). */
+  logout: () => void;
+  /** False right after a deliberate logout, so RequireAuth doesn't record a
+   * return-to page for whoever signs in next. */
+  rememberReturnPath: boolean;
   clearSessionMessage: () => void;
+  /** True if the signed-in admin's roles grant `page`. */
+  hasPage: (page: PageKey) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-/** Decodes the ID token specifically, never the access token — confirmed
- * against the real backend that Cognito access tokens carry `sub` and
- * `cognito:groups` but NOT `email` (that's an identity/profile claim,
- * only on the ID token; access tokens are scoped to authorization only,
- * standard OIDC separation). Using the access token here previously
- * rendered "Welcome, undefined" — `user.email` was always undefined
- * against the real backend, since the API-authorization token this app
- * already needed for every request never had it. The ID token carries
- * everything the access token does (sub, cognito:groups) plus email, so
- * deriving the whole `AuthUser` from it exclusively is a strict
- * superset, not a second source of truth to keep in sync. */
-function decodeUser(idToken: string): AuthUser | null {
+/** Validates the ID token (not the access token — Cognito access tokens
+ * carry no `email` claim) and returns the admin's identity, or null if it's
+ * malformed or expired. Roles are NOT read from the token: they live in
+ * identity-auth's database and can change at any time, so page access
+ * always comes from GET /v1/admin/me/access instead. */
+function decodeIdentity(idToken: string): { id: string; email: string } | null {
   try {
-    const decoded = jwtDecode<DecodedAdminToken>(idToken);
-    const role = decoded['cognito:groups']?.[0];
-    if (!role) return null;
+    const decoded = jwtDecode<DecodedIdToken>(idToken);
+    if (!decoded.sub) return null;
     if (decoded.exp * 1000 < Date.now()) return null;
-    return { id: decoded.sub, email: decoded.email, role };
+    return { id: decoded.sub, email: decoded.email };
   } catch {
     return null;
   }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // accessToken: attached to every API call's Authorization header,
-  // never decoded for display — it's an opaque authorization credential
-  // as far as this app's own UI is concerned.
+  // accessToken: attached to every API call's Authorization header.
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  // idToken: never sent to the API — decoded locally, below, purely to
-  // derive `user` for display/role-gating purposes.
+  // idToken: never sent to the API — only checked locally for validity.
   const [idToken, setIdToken] = useState<string | null>(null);
-  const [initializing, setInitializing] = useState(true);
+  const [restoring, setRestoring] = useState(true);
   const [sessionMessage, setSessionMessage] = useState<string | null>(null);
+  const [rememberReturnPath, setRememberReturnPath] = useState(true);
+  // Page access, tagged with the token it was loaded for so a stale answer
+  // can never be shown for a different session.
+  const [access, setAccess] = useState<{ token: string; data: AdminAccess } | null>(null);
 
-  // Derived, not separate state — see decodeUser's own docstring for why
-  // this reads idToken, not accessToken. Also avoids the original
-  // failure mode this pattern was chosen for: a future 4th place that
-  // updates the tokens (e.g. a silent-refresh handler) can't forget to
-  // separately update `user`, since there's nothing separate to update.
-  const user = useMemo<AuthUser | null>(() => (idToken ? decodeUser(idToken) : null), [idToken]);
+  const identity = useMemo(() => (idToken ? decodeIdentity(idToken) : null), [idToken]);
+  const accessLoaded = access !== null && access.token === accessToken;
+
+  const user = useMemo<AuthUser | null>(() => {
+    if (!identity || !accessLoaded) return null;
+    return {
+      // The admin's database id (what /v1/admin/users rows carry), not the
+      // Cognito `sub` — needed for "is this row me?" checks.
+      id: access.data.adminId,
+      email: access.data.email || identity.email,
+      name: access.data.name,
+      roles: access.data.roles,
+      pages: access.data.pages,
+    };
+  }, [identity, accessLoaded, access]);
 
   useEffect(() => {
     const storedAccessToken = localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
     const storedIdToken = localStorage.getItem(ID_TOKEN_STORAGE_KEY);
-    if (storedAccessToken && storedIdToken && decodeUser(storedIdToken)) {
+    if (storedAccessToken && storedIdToken && decodeIdentity(storedIdToken)) {
       setAccessToken(storedAccessToken);
       setIdToken(storedIdToken);
     } else {
       localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
       localStorage.removeItem(ID_TOKEN_STORAGE_KEY);
     }
-    setInitializing(false);
+    setRestoring(false);
   }, []);
 
   const clearSession = useCallback((message?: string) => {
@@ -92,18 +110,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(ID_TOKEN_STORAGE_KEY);
     setAccessToken(null);
     setIdToken(null);
+    setAccess(null);
     if (message) setSessionMessage(message);
   }, []);
 
   const setSession = useCallback((newAccessToken: string, newIdToken: string) => {
-    if (!decodeUser(newIdToken)) {
-      // An ID token that doesn't decode to a usable AuthUser (malformed,
-      // missing/empty `cognito:groups` role claim, or already expired)
-      // must not be persisted — storing it anyway would leave both
-      // tokens set while the derived `user` above is null: RequireAuth
-      // bounces to /login, but the unusable tokens would remain in
-      // localStorage and keep getting attached/decoded on every
-      // subsequent request/render.
+    if (!decodeIdentity(newIdToken)) {
+      // An ID token that doesn't decode (malformed or already expired) must
+      // not be persisted — it would keep getting attached on every request
+      // while the app treats the user as signed out.
       localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
       localStorage.removeItem(ID_TOKEN_STORAGE_KEY);
       setAccessToken(null);
@@ -116,21 +131,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(newAccessToken);
     setIdToken(newIdToken);
     setSessionMessage(null);
+    setRememberReturnPath(true);
   }, []);
 
-  // useLayoutEffect, not useEffect: on a fresh page load, `initializing`
-  // flips to false and `accessToken` becomes non-null in the SAME
-  // commit that first unblocks RequireAuth's children — unlike the
-  // login->navigate flow, where that update and the target page's mount
-  // happen in two separate commits. React runs a commit's passive
-  // effects (useEffect) child-before-parent, so a plain useEffect here
-  // could lose the race against a deeply-nested child's own mount-time
-  // fetch (e.g. useAdminUsersQuery): the child's request would dispatch
-  // and read client.ts's still-stale (null) token getter before this
-  // effect ever ran, sending the request with no Authorization header
-  // at all. Layout effects across an entire commit all run before any
-  // passive effect in that same commit does, regardless of tree depth —
-  // switching to useLayoutEffect closes that window entirely.
+  const logout = useCallback(() => {
+    setRememberReturnPath(false);
+    clearSession();
+  }, [clearSession]);
+
+  // useLayoutEffect, not useEffect: on a fresh page load, the token becomes
+  // non-null in the same commit that unblocks children's mount-time
+  // fetches. Layout effects run before any passive effect in that commit,
+  // so client.ts's token getter is always current before the first request
+  // (including the access lookup below) is sent.
   useLayoutEffect(() => {
     setAccessTokenGetter(() => accessToken);
   }, [accessToken]);
@@ -144,6 +157,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearSession]);
 
+  // The session the latest request belongs to. A response for any other
+  // token (a logout/login happened while it was in flight) is ignored, so it
+  // can neither overwrite nor end the newer session.
+  const currentTokenRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    currentTokenRef.current = accessToken;
+  }, [accessToken]);
+
+  /** `background`: a refresh while access is already loaded. Then only a
+   * definite answer from the server (401 handled by client.ts, 403 here)
+   * changes anything; a network blip or 5xx keeps the current access
+   * rather than signing the admin out. The first load fails closed. */
+  const loadAccess = useCallback(
+    async (token: string, background: boolean) => {
+      try {
+        const data = await adminAccessApi.me();
+        if (currentTokenRef.current !== token) return;
+        setAccess({ token, data });
+      } catch (err) {
+        if (currentTokenRef.current !== token) return;
+        if (err instanceof ApiError && err.httpStatus === 401) return; // onSessionExpired already ran
+        if (background && !(err instanceof ApiError && err.httpStatus === 403)) return;
+        clearSession("We couldn't load your access. Please sign in again.");
+      }
+    },
+    [clearSession],
+  );
+
+  // Load page access whenever a new session starts (login or page load).
+  useEffect(() => {
+    if (accessToken && identity) {
+      void loadAccess(accessToken, false);
+    }
+  }, [accessToken, identity, loadAccess]);
+
+  // Re-check when the admin comes back to the tab, so a role change made by
+  // a SuperAdmin shows up without a reload. The server enforces access on
+  // every request regardless; this only keeps the menu in step.
+  useEffect(() => {
+    if (!accessToken || !accessLoaded) return;
+    const onFocus = () => void loadAccess(accessToken, true);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [accessToken, accessLoaded, loadAccess]);
+
+  const hasPage = useCallback((page: PageKey) => Boolean(user?.pages.includes(page)), [user]);
+
+  // Still working out who the user is: restoring from storage, or signed in
+  // but page access not loaded yet.
+  const initializing = restoring || (Boolean(accessToken) && Boolean(identity) && !accessLoaded);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -153,8 +217,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession,
       clearSession,
       clearSessionMessage: () => setSessionMessage(null),
+      logout,
+      rememberReturnPath,
+      hasPage,
     }),
-    [user, accessToken, initializing, sessionMessage, setSession, clearSession],
+    [
+      user,
+      accessToken,
+      initializing,
+      sessionMessage,
+      setSession,
+      clearSession,
+      logout,
+      rememberReturnPath,
+      hasPage,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -24,12 +24,12 @@ import { loginAs, SUPER_ADMIN } from './helpers';
 // even a request sent with no Authorization header still gets 200 back.
 test('Admin Users list still loads after a full page refresh', async ({ page }) => {
   await loginAs(page, SUPER_ADMIN);
-  await page.getByRole('link', { name: 'Admin Users' }).click();
-  await expect(page.getByRole('heading', { name: 'Admin Users' })).toBeVisible();
+  await page.getByRole('link', { name: 'Users', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
   await expect(page.getByText(SUPER_ADMIN.email)).toBeVisible();
 
   await page.reload();
 
-  await expect(page.getByRole('heading', { name: 'Admin Users' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
   await expect(page.getByText(SUPER_ADMIN.email)).toBeVisible();
 });

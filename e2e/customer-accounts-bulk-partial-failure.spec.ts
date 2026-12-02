@@ -23,8 +23,8 @@ import { loginAs, OPS_ADMIN } from './helpers';
 // a UI-only simulation or a mock bug being relied upon.
 test('Bulk suspend reports partial failure clearly', async ({ page }) => {
   await loginAs(page, OPS_ADMIN);
-  await page.getByRole('link', { name: 'Customer Accounts' }).click();
-  await expect(page.getByRole('heading', { name: 'Customer Accounts' })).toBeVisible();
+  await page.getByRole('link', { name: 'Customers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
 
   await page.getByRole('checkbox', { name: 'Select Priya Sharma' }).check();
   await page.getByRole('checkbox', { name: 'Select Rohan Enterprises' }).check();

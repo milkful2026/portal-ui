@@ -1,8 +1,10 @@
+import { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import LoginPage from './pages/login/LoginPage';
 import TwoFactorPage from './pages/login/TwoFactorPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
 import AdminUsersPage from './pages/admin-users/AdminUsersPage';
+import RolesPage from './pages/roles/RolesPage';
 import CustomerAccountsPage from './pages/customer-accounts/CustomerAccountsPage';
 import CustomerDetailPage from './pages/customer-accounts/CustomerDetailPage';
 import InventoryListPage from './pages/inventory/InventoryListPage';
@@ -13,7 +15,24 @@ import CatalogDetailPage from './pages/catalog/CatalogDetailPage';
 import CategoriesPage from './pages/catalog/CategoriesPage';
 import ForbiddenPage from './pages/forbidden/ForbiddenPage';
 import AppLayout from './components/layout/AppLayout';
-import { RequireAuth, RequireRole, RequireSuperAdmin } from './routes/guards';
+import { PageKey } from './api/types';
+import { RequireAuth, RequirePage } from './routes/guards';
+
+/** Each route is gated by a portal page; which roles have that page is set
+ * on the Roles & Access screen. The same page check runs server-side on
+ * every API behind it, so this is UX, never the security boundary. */
+const PAGE_ROUTES: { path: string; page: PageKey; element: ReactNode }[] = [
+  { path: '/admin-users', page: 'users', element: <AdminUsersPage /> },
+  { path: '/roles', page: 'roles', element: <RolesPage /> },
+  { path: '/customer-accounts', page: 'customer_accounts', element: <CustomerAccountsPage /> },
+  { path: '/customer-accounts/:id', page: 'customer_accounts', element: <CustomerDetailPage /> },
+  { path: '/inventory', page: 'inventory', element: <InventoryListPage /> },
+  { path: '/inventory/:productId', page: 'inventory', element: <InventoryDetailPage /> },
+  { path: '/catalog', page: 'catalog', element: <CatalogListPage /> },
+  { path: '/catalog/categories', page: 'catalog', element: <CategoriesPage /> },
+  { path: '/catalog/new', page: 'catalog', element: <CatalogCreatePage /> },
+  { path: '/catalog/:productId', page: 'catalog', element: <CatalogDetailPage /> },
+];
 
 export default function App() {
   return (
@@ -32,87 +51,9 @@ export default function App() {
       >
         <Route path="/" element={<DashboardPage />} />
         <Route path="/403" element={<ForbiddenPage />} />
-        <Route
-          path="/admin-users"
-          element={
-            <RequireSuperAdmin>
-              <AdminUsersPage />
-            </RequireSuperAdmin>
-          }
-        />
-        {/* FR-1: Ops + SuperAdmin only (§12 Q1 proposal) — distinct route
-            prefix from /admin-users per §9's naming-collision guard. */}
-        <Route
-          path="/customer-accounts"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <CustomerAccountsPage />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/customer-accounts/:id"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <CustomerDetailPage />
-            </RequireRole>
-          }
-        />
-        {/* FR-1: Ops + SuperAdmin only, identical gate to Customer
-            Accounts above - spec section 4 explicitly defers re-opening
-            MA-141 section 12 Q1's role-split question, recording the same
-            answer consistently here rather than re-litigating it. */}
-        <Route
-          path="/inventory"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <InventoryListPage />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/inventory/:productId"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <InventoryDetailPage />
-            </RequireRole>
-          }
-        />
-        {/* FR-1: Ops + SuperAdmin only, identical gate to Inventory above -
-            spec section 4 explicitly follows that same precedent rather
-            than re-litigating the role split. */}
-        <Route
-          path="/catalog"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <CatalogListPage />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/catalog/categories"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <CategoriesPage />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/catalog/new"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <CatalogCreatePage />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/catalog/:productId"
-          element={
-            <RequireRole roles={['Ops', 'SuperAdmin']}>
-              <CatalogDetailPage />
-            </RequireRole>
-          }
-        />
+        {PAGE_ROUTES.map(({ path, page, element }) => (
+          <Route key={path} path={path} element={<RequirePage page={page}>{element}</RequirePage>} />
+        ))}
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

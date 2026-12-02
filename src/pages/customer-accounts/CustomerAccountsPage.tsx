@@ -184,7 +184,7 @@ export default function CustomerAccountsPage() {
         sx={{ mb: 3, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}
       >
         <Typography variant="h1" component="h1">
-          Customer Accounts
+          Customers
         </Typography>
       </Stack>
 
@@ -311,7 +311,7 @@ export default function CustomerAccountsPage() {
 
       {!isLoading && !isError && filtered.length > 0 && !isMobile && (
         <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-          <Table role="table" aria-label="Customer Accounts">
+          <Table role="table" aria-label="Customers">
             <TableHead>
               <TableRow>
                 <TableCell padding="checkbox">

@@ -1,4 +1,9 @@
 import {
+  AdminAccess,
+  AdminRoleDefinition,
+  CreateRoleRequest,
+  ListRolesResponseData,
+  UpdateRoleRequest,
   AdjustInventoryRequest,
   ApiEnvelope,
   ApiError,
@@ -138,6 +143,20 @@ export const adminUsersApi = {
     request<AdminUser>(`/admin/users/${id}/deactivate`, { method: 'POST' }),
   reactivate: (id: string) =>
     request<AdminUser>(`/admin/users/${id}/reactivate`, { method: 'POST' }),
+};
+
+// Role-based page access (identity-auth).
+export const adminAccessApi = {
+  me: () => request<AdminAccess>('/admin/me/access', { method: 'GET' }),
+};
+
+export const adminRolesApi = {
+  list: () => request<ListRolesResponseData>('/admin/roles', { method: 'GET' }),
+  create: (payload: CreateRoleRequest) =>
+    request<AdminRoleDefinition>('/admin/roles', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (id: string, payload: UpdateRoleRequest) =>
+    request<AdminRoleDefinition>(`/admin/roles/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  remove: (id: string) => request<void>(`/admin/roles/${id}`, { method: 'DELETE' }),
 };
 
 // MA-139 (User Service) customer-account-management endpoints — see

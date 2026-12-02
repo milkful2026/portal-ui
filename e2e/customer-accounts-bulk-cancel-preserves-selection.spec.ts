@@ -8,8 +8,8 @@ import { loginAs, OPS_ADMIN } from './helpers';
 // must only be cleared once a bulk action actually completes.
 test('Canceling the bulk action dialog preserves the current selection', async ({ page }) => {
   await loginAs(page, OPS_ADMIN);
-  await page.getByRole('link', { name: 'Customer Accounts' }).click();
-  await expect(page.getByRole('heading', { name: 'Customer Accounts' })).toBeVisible();
+  await page.getByRole('link', { name: 'Customers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
 
   await page.getByRole('checkbox', { name: 'Select Priya Sharma' }).check();
   await page.getByRole('checkbox', { name: 'Select Rohan Enterprises' }).check();
