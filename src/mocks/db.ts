@@ -1,5 +1,6 @@
 import {
   CustomerAddress,
+  ProfileChange,
   AdminRoleDefinition,
   AdminUser,
   PageKey,
@@ -307,6 +308,32 @@ const customerAddresses: Record<string, CustomerAddress[]> = {
     },
   ],
 };
+
+const customerProfileHistory: Record<string, ProfileChange[]> = {
+  'customer-5': [
+    {
+      id: 'change-2', field: 'address', changeType: 'UPDATED', addressId: 'address-4',
+      oldValue: {
+        lines: ['7 Marine Drv'], landmark: null, city: 'Kochi', state: 'Kerala', pincode: '682031',
+        lat: 9.9816, lng: 76.2756, isDefault: true,
+      },
+      newValue: {
+        lines: ['7 Marine Drive'], landmark: 'Near Gateway Hotel', city: 'Kochi', state: 'Kerala', pincode: '682031',
+        lat: 9.9816, lng: 76.2756, isDefault: true,
+      },
+      changedAt: '2026-11-20T09:30:00.000Z',
+    },
+    {
+      id: 'change-1', field: 'name', changeType: 'UPDATED', addressId: null,
+      oldValue: { value: 'Meera N' }, newValue: { value: 'Meera Nair' },
+      changedAt: '2026-11-18T14:05:00.000Z',
+    },
+  ],
+};
+
+export function getCustomerProfileHistory(id: string): ProfileChange[] {
+  return customerProfileHistory[id] ?? [];
+}
 
 export function getCustomerAddresses(id: string): CustomerAddress[] {
   return customerAddresses[id] ?? [];
