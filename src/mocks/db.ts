@@ -1,4 +1,5 @@
 import {
+  CustomerAddress,
   AdminRoleDefinition,
   AdminUser,
   PageKey,
@@ -281,6 +282,36 @@ export function findCustomerById(id: string): CustomerAccount | undefined {
   return customerAccounts.find((c) => c.id === id);
 }
 
+/** Mock saved addresses (default first). Customers not listed have none. */
+const customerAddresses: Record<string, CustomerAddress[]> = {
+  'customer-1': [
+    {
+      id: 'address-1', lines: ['Flat 4B, Sunrise Apartments', '12 MG Road'], landmark: 'Opposite City Mall',
+      city: 'Bengaluru', state: 'Karnataka', pincode: '560001', lat: 12.9716, lng: 77.5946, isDefault: true,
+    },
+    {
+      id: 'address-2', lines: ['3rd Floor, Tech Park', 'Outer Ring Road'], landmark: null,
+      city: 'Bengaluru', state: 'Karnataka', pincode: '560103', lat: 12.9352, lng: 77.6974, isDefault: false,
+    },
+  ],
+  'customer-5': [
+    {
+      id: 'address-4', lines: ['7 Marine Drive'], landmark: 'Near Gateway Hotel',
+      city: 'Kochi', state: 'Kerala', pincode: '682031', lat: 9.9816, lng: 76.2756, isDefault: true,
+    },
+  ],
+  'customer-2': [
+    {
+      id: 'address-3', lines: ['22 Park Street'], landmark: null,
+      city: 'Kolkata', state: 'West Bengal', pincode: '700016', lat: 22.5535, lng: 88.3525, isDefault: true,
+    },
+  ],
+};
+
+export function getCustomerAddresses(id: string): CustomerAddress[] {
+  return customerAddresses[id] ?? [];
+}
+
 export function getCustomerHistory(id: string): CustomerStatusHistoryEntry[] {
   return customerStatusHistory[id] ?? [];
 }
@@ -323,6 +354,8 @@ export interface InventoryRecord {
   onHand: number;
   reserved: number;
   lowStockThreshold: number;
+  /** Selling switch; absent = on. */
+  sellingEnabled?: boolean;
 }
 
 export const inventoryRecords: InventoryRecord[] = [

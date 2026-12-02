@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { jwtDecode } from 'jwt-decode';
 import { AdminAccess, AdminRole, ApiError, PageKey } from '../api/types';
-import { adminAccessApi, setAccessTokenGetter, setOnSessionExpired } from '../api/client';
+import { adminAccessApi, setAccessTokenGetter, setOnForbidden, setOnSessionExpired } from '../api/client';
 
 const ACCESS_TOKEN_STORAGE_KEY = 'portal-ui.accessToken';
 const ID_TOKEN_STORAGE_KEY = 'portal-ui.idToken';
@@ -200,6 +200,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const onFocus = () => void loadAccess(accessToken, true);
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
+  }, [accessToken, accessLoaded, loadAccess]);
+
+  // Re-check after any operation the server refused (403): the admin's
+  // roles may have changed mid-session. If they lost this page, RequirePage
+  // now redirects to /403 and the menu drops it; if their account was
+  // deactivated, the access lookup itself is refused and they're signed out.
+  // Several refused calls at once (e.g. a page's parallel fetches) trigger
+  // only one lookup.
+  const forbiddenCheckInFlight = useRef(false);
+  useEffect(() => {
+    if (!accessToken || !accessLoaded) return;
+    setOnForbidden(() => {
+      if (forbiddenCheckInFlight.current) return;
+      forbiddenCheckInFlight.current = true;
+      void loadAccess(accessToken, true).finally(() => {
+        forbiddenCheckInFlight.current = false;
+      });
+    });
+    return () => setOnForbidden(null);
   }, [accessToken, accessLoaded, loadAccess]);
 
   const hasPage = useCallback((page: PageKey) => Boolean(user?.pages.includes(page)), [user]);

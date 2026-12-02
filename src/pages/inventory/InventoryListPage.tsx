@@ -24,6 +24,7 @@ import FilterListIcon from '@mui/icons-material/FilterList';
 import { StockState } from '../../api/types';
 import { useInventoryListQuery } from './hooks';
 import InventoryStockStateBadge from './InventoryStockStateBadge';
+import SellingSwitch from './SellingSwitch';
 
 const STOCK_STATE_OPTIONS: Array<StockState | 'All'> = ['All', 'IN_STOCK', 'OUT_OF_STOCK', 'AVAILABLE_FROM'];
 
@@ -160,6 +161,7 @@ export default function InventoryListPage() {
                     <Box sx={{ mt: 1 }}>
                       <InventoryStockStateBadge state={item.stockState} />
                     </Box>
+                    <SellingSwitch item={item} showLabel />
                   </Box>
                   <Button component={RouterLink} to={`/inventory/${item.productId}`} size="small">
                     View
@@ -181,6 +183,7 @@ export default function InventoryListPage() {
                 <TableCell component="th" scope="col">Reserved</TableCell>
                 <TableCell component="th" scope="col">Available</TableCell>
                 <TableCell component="th" scope="col">Stock State</TableCell>
+                <TableCell component="th" scope="col">Selling</TableCell>
                 <TableCell component="th" scope="col">Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -197,6 +200,9 @@ export default function InventoryListPage() {
                   <TableCell>{item.available}</TableCell>
                   <TableCell>
                     <InventoryStockStateBadge state={item.stockState} />
+                  </TableCell>
+                  <TableCell>
+                    <SellingSwitch item={item} />
                   </TableCell>
                   <TableCell>
                     <Button component={RouterLink} to={`/inventory/${item.productId}`} size="small">

@@ -23,4 +23,11 @@ test("Customer detail page shows the account's status history, not a blank page"
   await expect(page.getByRole('heading', { name: 'Meera Nair' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Status History' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Customer requested account closure' })).toBeVisible();
+
+  // The saved address is shown too.
+  await expect(page.getByRole('heading', { name: 'Address' })).toBeVisible();
+  await expect(page.getByText('7 Marine Drive')).toBeVisible();
+  await expect(page.getByText('Landmark: Near Gateway Hotel')).toBeVisible();
+  await expect(page.getByText('Kochi, Kerala 682031')).toBeVisible();
+  await expect(page.getByText('Default', { exact: true })).toBeVisible();
 });
