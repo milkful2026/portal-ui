@@ -20,6 +20,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useCustomerDetailQuery } from './hooks';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import { formatDateTime } from '../../utils/formatters';
+import { profileChangeLabel, profileValueLines } from '../../utils/profileHistory';
 
 /**
  * Customer detail view (FR-3): profile summary + current status + a
@@ -148,6 +149,49 @@ export default function CustomerDetailPage() {
                 </Card>
               ))}
             </Stack>
+          )}
+
+          {/* Older values the customer changed from the app; the current
+              values are the ones shown above. */}
+          <Typography variant="h3" sx={{ mb: 2 }}>
+            Profile History
+          </Typography>
+
+          {customer.profileHistory.length === 0 ? (
+            <Alert severity="info" sx={{ mb: 3 }}>
+              No profile changes yet.
+            </Alert>
+          ) : (
+            <TableContainer component={Paper} sx={{ overflowX: 'auto', mb: 3 }}>
+              <Table role="table" aria-label="Profile History">
+                <TableHead>
+                  <TableRow>
+                    <TableCell component="th" scope="col">Changed</TableCell>
+                    <TableCell component="th" scope="col">What changed</TableCell>
+                    <TableCell component="th" scope="col">Previous value</TableCell>
+                    <TableCell component="th" scope="col">New value</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {customer.profileHistory.map((change) => (
+                    <TableRow key={change.id} sx={{ verticalAlign: 'top' }}>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(change.changedAt)}</TableCell>
+                      <TableCell>{profileChangeLabel(change)}</TableCell>
+                      <TableCell sx={{ color: 'text.secondary' }}>
+                        {profileValueLines(change, 'old').map((line, i) => (
+                          <div key={i}>{line}</div>
+                        ))}
+                      </TableCell>
+                      <TableCell>
+                        {profileValueLines(change, 'new').map((line, i) => (
+                          <div key={i}>{line}</div>
+                        ))}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
 
           <Typography variant="h3" sx={{ mb: 2 }}>

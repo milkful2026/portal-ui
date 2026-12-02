@@ -23,6 +23,7 @@ import {
   findInventoryRecord,
   getCatalogAuditLog,
   getCustomerAddresses,
+  getCustomerProfileHistory,
   getCustomerHistory,
   getProductAuditLog,
   getProductBatches,
@@ -566,6 +567,7 @@ export const handlers = [
       ...customer,
       statusHistory: getCustomerHistory(customer.id),
       addresses: getCustomerAddresses(customer.id),
+      profileHistory: getCustomerProfileHistory(customer.id),
     });
   }),
 

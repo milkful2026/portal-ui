@@ -26,8 +26,20 @@ test("Customer detail page shows the account's status history, not a blank page"
 
   // The saved address is shown too.
   await expect(page.getByRole('heading', { name: 'Address' })).toBeVisible();
-  await expect(page.getByText('7 Marine Drive')).toBeVisible();
-  await expect(page.getByText('Landmark: Near Gateway Hotel')).toBeVisible();
-  await expect(page.getByText('Kochi, Kerala 682031')).toBeVisible();
+  // .first(): the same text also appears in Profile History below; the
+  // address card comes first on the page.
+  await expect(page.getByText('7 Marine Drive', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Landmark: Near Gateway Hotel').first()).toBeVisible();
+  await expect(page.getByText('Kochi, Kerala 682031').first()).toBeVisible();
   await expect(page.getByText('Default', { exact: true })).toBeVisible();
+
+  // Profile History sits under the address: older values next to new ones.
+  const history = page.getByRole('table', { name: 'Profile History' });
+  await expect(history).toBeVisible();
+  const nameRow = history.getByRole('row', { name: /Name changed/ });
+  await expect(nameRow.getByText('Meera N', { exact: true })).toBeVisible();
+  await expect(nameRow.getByText('Meera Nair', { exact: true })).toBeVisible();
+  const addressRow = history.getByRole('row', { name: /Address edited/ });
+  await expect(addressRow.getByText('7 Marine Drv')).toBeVisible();
+  await expect(addressRow.getByText('Landmark: Near Gateway Hotel')).toBeVisible();
 });

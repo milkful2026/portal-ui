@@ -240,6 +240,33 @@ export interface CustomerAccountDetail extends CustomerAccount {
   statusHistory: CustomerStatusHistoryEntry[];
   /** Every saved address, default first. */
   addresses: CustomerAddress[];
+  /** Changes the customer made from the app, newest first. */
+  profileHistory: ProfileChange[];
+}
+
+/** An address as snapshotted in profile history. */
+export interface ProfileChangeAddressValue {
+  lines: string[];
+  landmark: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  isDefault: boolean;
+}
+
+/** One profile change, with the value before and after. The mobile number
+ * can't be changed, so it never appears. `oldValue` is null for an added
+ * address, `newValue` null for a removed one. */
+export interface ProfileChange {
+  id: string;
+  field: 'name' | 'email' | 'address';
+  changeType: 'UPDATED' | 'ADDED' | 'REMOVED' | 'DEFAULT_CHANGED';
+  addressId: string | null;
+  oldValue: { value: string | null } | ProfileChangeAddressValue | null;
+  newValue: { value: string | null } | ProfileChangeAddressValue | null;
+  changedAt: string;
 }
 
 export interface CustomerAddress {
