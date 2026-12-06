@@ -31,6 +31,8 @@ import {
   MOCK_PASSWORD,
   MOCK_TOTP_CODE,
   nextBatchId,
+  nextCustomerId,
+  setCustomerAddresses,
   nextCatalogAuditId,
   nextCatalogCategoryId,
   nextCatalogProductId,
@@ -56,6 +58,7 @@ import {
   CreateAdminUserRequest,
   CreateCatalogCategoryRequest,
   CreateCatalogProductRequest,
+  CreateCustomerRequest,
   CustomerAccount,
   CustomerErrorCode,
   CustomerStatus,
@@ -565,6 +568,46 @@ export const handlers = [
     const authError = requireCustomerRole(request);
     if (authError) return authError;
     return ok({ items: customerAccounts, total: customerAccounts.length, page: 1, pageSize: customerAccounts.length });
+  }),
+
+  http.post('/v1/admin/customers', async ({ request }) => {
+    const authError = requireCustomerRole(request);
+    if (authError) return authError;
+    const body = (await request.json()) as CreateCustomerRequest;
+    if (!/^\+91\d{10}$/.test(body.mobile ?? '')) {
+      return fail(CustomerErrorCode.VALIDATION_ERROR, 'Enter a 10-digit Indian mobile number', 400);
+    }
+    const digits = (m: string) => m.replace(/\D/g, '').slice(-10);
+    if (customerAccounts.some((c) => digits(c.mobile) === digits(body.mobile))) {
+      return fail(CustomerErrorCode.CUSTOMER_ALREADY_EXISTS, 'A customer with this mobile number already exists', 409);
+    }
+    if (body.address.pincode.startsWith('0')) {
+      return fail(CustomerErrorCode.NOT_SERVICEABLE, `We don't deliver to pincode ${body.address.pincode} yet`, 422);
+    }
+    const customer: CustomerAccount = {
+      id: nextCustomerId(),
+      name: body.name.trim(),
+      mobile: body.mobile,
+      email: body.email?.trim().toLowerCase() || null,
+      accountType: body.accountType === 'B2B' ? 'B2B' : 'B2C',
+      status: 'Active',
+      statusReason: null,
+      lastStatusChangeAt: null,
+    };
+    customerAccounts.unshift(customer);
+    setCustomerAddresses(customer.id, [{ id: `address-${customer.id}`, ...body.address, isDefault: true }]);
+    const actor = decodeMockJwt(request)?.sub ?? 'admin-1';
+    if (body.status === 'Suspended') applyCustomerTransition(customer, 'suspend', body.reason, body.until, actor);
+    if (body.status === 'Deactivated') applyCustomerTransition(customer, 'deactivate', body.reason, null, actor);
+    return ok(
+      {
+        ...customer,
+        statusHistory: getCustomerHistory(customer.id),
+        addresses: getCustomerAddresses(customer.id),
+        profileHistory: [],
+      },
+      201,
+    );
   }),
 
   http.get('/v1/admin/customers/:id', ({ request, params }) => {

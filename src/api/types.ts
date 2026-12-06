@@ -303,6 +303,31 @@ export interface DeactivateCustomerRequest {
   reason: string;
 }
 
+// ---- POST /v1/admin/customers (admin "add customer") ----
+export interface NewCustomerAddress {
+  lines: string[];
+  landmark: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+}
+
+export interface CreateCustomerRequest {
+  name: string;
+  /** +91 followed by 10 digits. */
+  mobile: string;
+  email: string | null;
+  address: NewCustomerAddress;
+  accountType: CustomerAccountType;
+  status: CustomerStatus;
+  /** Required for Suspended and Deactivated. */
+  reason: string | null;
+  /** ISO date, required for Suspended (must be in the future). */
+  until: string | null;
+}
+
 // ---- POST /v1/admin/customers/{id}/reactivate ----
 export interface ReactivateCustomerRequest {
   reason?: string;
@@ -341,6 +366,8 @@ export const CustomerErrorCode = {
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   CUSTOMER_NOT_FOUND: 'CUSTOMER_NOT_FOUND',
   INVALID_STATUS_TRANSITION: 'INVALID_STATUS_TRANSITION',
+  CUSTOMER_ALREADY_EXISTS: 'CUSTOMER_ALREADY_EXISTS',
+  NOT_SERVICEABLE: 'NOT_SERVICEABLE',
   FORBIDDEN: 'FORBIDDEN',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
 } as const;

@@ -19,6 +19,7 @@ import {
   AdminUser,
   CustomerAccount,
   CustomerAccountDetail,
+  CreateCustomerRequest,
   DeactivateCustomerRequest,
   InventoryItem,
   ListAdminProductsResponseData,
@@ -197,6 +198,8 @@ export const adminRolesApi = {
 export const customerAccountsApi = {
   list: () => request<ListCustomerAccountsResponseData>('/admin/customers', { method: 'GET' }),
   get: (id: string) => request<CustomerAccountDetail>(`/admin/customers/${id}`, { method: 'GET' }),
+  create: (payload: CreateCustomerRequest) =>
+    request<CustomerAccountDetail>('/admin/customers', { method: 'POST', body: JSON.stringify(payload) }),
   suspend: (id: string, payload: SuspendCustomerRequest) =>
     request<CustomerAccount>(`/admin/customers/${id}/suspend`, { method: 'POST', body: JSON.stringify(payload) }),
   deactivate: (id: string, payload: DeactivateCustomerRequest) =>
