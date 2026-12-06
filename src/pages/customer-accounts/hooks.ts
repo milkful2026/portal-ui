@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { customerAccountsApi } from '../../api/client';
 import {
   BulkCustomerStatusRequest,
+  CreateCustomerRequest,
   CustomerAccount,
   DeactivateCustomerRequest,
   ReactivateCustomerRequest,
@@ -39,6 +40,18 @@ function reconcileCustomerCache(
     prev ? prev.map((c) => (c.id === updated.id ? updated : c)) : prev,
   );
   queryClient.invalidateQueries({ queryKey: customerDetailQueryKey(updated.id) });
+}
+
+/** Admin "add customer": the new customer is added to the top of the list. */
+export function useCreateCustomerMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateCustomerRequest) => customerAccountsApi.create(payload),
+    onSuccess: (created) => {
+      queryClient.setQueryData(customerDetailQueryKey(created.id), created);
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ACCOUNTS_QUERY_KEY, exact: true });
+    },
+  });
 }
 
 export function useSuspendCustomerMutation() {

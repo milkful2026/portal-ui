@@ -25,11 +25,13 @@ import Link from '@mui/material/Link';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import FilterListIcon from '@mui/icons-material/FilterList';
+import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import { BulkCustomerStatusResultItem, CustomerAccount, CustomerStatus } from '../../api/types';
 import { useCustomerAccountsQuery } from './hooks';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import CustomerStatusDialog, { CustomerStatusDialogAction } from './CustomerStatusDialog';
 import BulkStatusDialog from './BulkStatusDialog';
+import AddCustomerDialog from './AddCustomerDialog';
 import { getAvailableCustomerActions } from '../../utils/customerStatusActions';
 
 const STATUS_OPTIONS: Array<CustomerStatus | 'All'> = ['All', 'Active', 'Suspended', 'Deactivated'];
@@ -71,6 +73,7 @@ export default function CustomerAccountsPage() {
   const [singleTarget, setSingleTarget] = useState<CustomerAccount | null>(null);
 
   const [bulkAction, setBulkAction] = useState<CustomerStatusDialogAction | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
 
   // FR-2: client-side substring match on name/mobile/email, same default
   // choice as AdminUsersPage's `filtered` — flagged in spec §11/§12 Q2 as
@@ -186,6 +189,9 @@ export default function CustomerAccountsPage() {
         <Typography variant="h1" component="h1">
           Customers
         </Typography>
+        <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setAddOpen(true)}>
+          Add Customer
+        </Button>
       </Stack>
 
       <Stack
@@ -387,6 +393,8 @@ export default function CustomerAccountsPage() {
           setSingleTarget(null);
         }}
       />
+
+      <AddCustomerDialog open={addOpen} onClose={() => setAddOpen(false)} />
 
       <BulkStatusDialog
         open={Boolean(bulkAction)}

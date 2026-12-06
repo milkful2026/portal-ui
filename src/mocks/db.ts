@@ -335,6 +335,10 @@ export function getCustomerProfileHistory(id: string): ProfileChange[] {
   return customerProfileHistory[id] ?? [];
 }
 
+export function setCustomerAddresses(id: string, addresses: CustomerAddress[]) {
+  customerAddresses[id] = addresses;
+}
+
 export function getCustomerAddresses(id: string): CustomerAddress[] {
   return customerAddresses[id] ?? [];
 }
