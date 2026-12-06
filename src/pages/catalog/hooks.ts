@@ -109,6 +109,21 @@ export function useUpdateProductMutation() {
 }
 
 /** FR-5: POST /categories. */
+/** Uploads a product image; same cache handling as an update (the
+ * response is the updated product, and the upload is an audited change). */
+export function useUploadProductImageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ productId, file }: { productId: string; file: File }) =>
+      catalogApi.uploadProductImage(productId, file),
+    onSuccess: (updated, variables) => {
+      queryClient.setQueryData(catalogDetailQueryKey(variables.productId), updated);
+      queryClient.invalidateQueries({ queryKey: catalogAuditLogQueryKey(variables.productId) });
+      queryClient.invalidateQueries({ queryKey: CATALOG_LIST_QUERY_KEY });
+    },
+  });
+}
+
 export function useCreateCategoryMutation() {
   const queryClient = useQueryClient();
   return useMutation({

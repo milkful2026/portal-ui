@@ -4,6 +4,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Checkbox from '@mui/material/Checkbox';
 import Stack from '@mui/material/Stack';
 import Grid from '@mui/material/Grid';
+import { ReactNode } from 'react';
 import { CatalogCategory } from '../../api/types';
 
 export interface ProductFormValues {
@@ -38,6 +39,8 @@ interface Props {
   categories: CatalogCategory[];
   disabled?: boolean;
   onChange: <K extends keyof ProductFormValues>(field: K, value: ProductFormValues[K]) => void;
+  /** The image control (a ProductImagePicker), shown where the image goes. */
+  imageField?: ReactNode;
   /** Per-action justification for the audit trail (MA-156 FR-1/FR-2's
    * optional `reason`) - kept as its own prop, not a ProductFormValues
    * field, since it isn't a product attribute to seed from
@@ -66,6 +69,7 @@ export default function ProductFormFields({
   onChange,
   reason,
   onReasonChange,
+  imageField,
 }: Props) {
   return (
     <Stack spacing={2}>
@@ -175,14 +179,7 @@ export default function ProductFormFields({
         onChange={(e) => onChange('tag', e.target.value)}
         disabled={disabled}
       />
-      <TextField
-        label="Image URL"
-        fullWidth
-        placeholder="Optional - an already-hosted image URL"
-        value={values.imageUrl}
-        onChange={(e) => onChange('imageUrl', e.target.value)}
-        disabled={disabled}
-      />
+      {imageField}
       <TextField
         label="Reason"
         fullWidth

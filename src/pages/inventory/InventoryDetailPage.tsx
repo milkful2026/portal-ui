@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -15,6 +15,8 @@ import TableRow from '@mui/material/TableRow';
 import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import Paper from '@mui/material/Paper';
+import TablePagination from '@mui/material/TablePagination';
+import TableSortLabel from '@mui/material/TableSortLabel';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AdjustStockDialog from './AdjustStockDialog';
 import ReceiveStockDialog from './ReceiveStockDialog';
@@ -22,6 +24,92 @@ import { useInventoryAuditLogQuery, useInventoryDetailQuery, useProductBatchesQu
 import InventoryStockStateBadge from './InventoryStockStateBadge';
 import SellingSwitch from './SellingSwitch';
 import { formatDate, formatDateTime } from '../../utils/formatters';
+import { nextSort, SortDirection, SortState, sortRows, timeValue } from '../../utils/tableSort';
+import { InventoryAuditLogEntry, StockBatch } from '../../api/types';
+import { useAdminNames } from '../../hooks/useAdminNames';
+
+type BatchSortKey = 'quantity' | 'expiryDate' | 'receivedAt';
+type AuditSortKey =
+  | 'action'
+  | 'previousOnHand'
+  | 'newOnHand'
+  | 'quantityDelta'
+  | 'reason'
+  | 'modifiedBy'
+  | 'createdAt';
+
+/** Default order: newest first in both tables. */
+const DEFAULT_BATCH_SORT: SortState<BatchSortKey> = { key: 'receivedAt', direction: 'desc' };
+const DEFAULT_AUDIT_SORT: SortState<AuditSortKey> = { key: 'createdAt', direction: 'desc' };
+
+function actionLabel(entry: InventoryAuditLogEntry): string {
+  return entry.actionType === 'ADJUST' ? 'Adjust' : 'Receive';
+}
+
+function batchValue(batch: StockBatch, key: BatchSortKey) {
+  switch (key) {
+    case 'quantity':
+      return batch.quantity;
+    case 'expiryDate':
+      return timeValue(batch.expiryDate);
+    default:
+      return timeValue(batch.receivedAt);
+  }
+}
+
+function auditValue(entry: InventoryAuditLogEntry, key: AuditSortKey, nameOf: (id: string) => string) {
+  switch (key) {
+    case 'action':
+      return actionLabel(entry);
+    case 'modifiedBy':
+      return nameOf(entry.actorAdminId);
+    case 'createdAt':
+      return timeValue(entry.createdAt);
+    default:
+      return entry[key];
+  }
+}
+
+/** A column header that sorts its table when clicked. Dates start newest
+ * first; other columns start ascending. */
+function SortHeader<K extends string>({
+  label,
+  column,
+  sort,
+  onSort,
+  firstDirection = 'asc',
+}: {
+  label: string;
+  column: K;
+  sort: SortState<K>;
+  onSort: (next: SortState<K>) => void;
+  firstDirection?: SortDirection;
+}) {
+  const active = sort.key === column;
+  return (
+    <TableCell component="th" scope="col" sortDirection={active ? sort.direction : false}>
+      <TableSortLabel
+        active={active}
+        direction={active ? sort.direction : firstDirection}
+        onClick={() => onSort(nextSort(sort, column, firstDirection))}
+      >
+        {label}
+      </TableSortLabel>
+    </TableCell>
+  );
+}
+
+/** Rows per page for the Batches and Audit Trail tables. */
+const ROWS_PER_PAGE = 10;
+
+/** The rows on `page`, with the page clamped to the last one that exists
+ * (the list can shrink, e.g. after a refetch). */
+function pageOf<T>(rows: T[], page: number): { page: number; rows: T[]; offset: number } {
+  const lastPage = Math.max(0, Math.ceil(rows.length / ROWS_PER_PAGE) - 1);
+  const current = Math.min(page, lastPage);
+  const offset = current * ROWS_PER_PAGE;
+  return { page: current, rows: rows.slice(offset, offset + ROWS_PER_PAGE), offset };
+}
 
 /**
  * Product detail view (FR-3): aggregate on-hand/reserved/available/
@@ -51,6 +139,30 @@ export default function InventoryDetailPage() {
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
+  const [batchesPage, setBatchesPage] = useState(0);
+  const [auditPage, setAuditPage] = useState(0);
+  const [batchSort, setBatchSort] = useState(DEFAULT_BATCH_SORT);
+  const [auditSort, setAuditSort] = useState(DEFAULT_AUDIT_SORT);
+  // Sort every loaded row, then page: sorting is across the whole list,
+  // not just the page on screen.
+  const sortedBatches = useMemo(() => sortRows(batches ?? [], batchSort, batchValue), [batches, batchSort]);
+  // "Modified By" shows the admin's name, not their id.
+  const adminName = useAdminNames((auditLog ?? []).map((e) => e.actorAdminId));
+  const sortedAudit = useMemo(
+    () => sortRows(auditLog ?? [], auditSort, (entry, key) => auditValue(entry, key, adminName)),
+    [auditLog, auditSort, adminName],
+  );
+  const batchesView = pageOf(sortedBatches, batchesPage);
+  const auditView = pageOf(sortedAudit, auditPage);
+  // A new sort starts again at the first page.
+  const sortBatches = (next: SortState<BatchSortKey>) => {
+    setBatchSort(next);
+    setBatchesPage(0);
+  };
+  const sortAudit = (next: SortState<AuditSortKey>) => {
+    setAuditSort(next);
+    setAuditPage(0);
+  };
 
   return (
     <Box>
@@ -166,23 +278,36 @@ export default function InventoryDetailPage() {
               <Table role="table" aria-label="Batches">
                 <TableHead>
                   <TableRow>
-                    <TableCell component="th" scope="col">Quantity</TableCell>
-                    <TableCell component="th" scope="col">Expiry Date</TableCell>
-                    <TableCell component="th" scope="col">Received Date</TableCell>
-                    <TableCell component="th" scope="col">Available From</TableCell>
+                    <SortHeader label="Quantity" column="quantity" sort={batchSort} onSort={sortBatches} />
+                    <SortHeader label="Expiry Date" column="expiryDate" sort={batchSort} onSort={sortBatches} />
+                    <SortHeader
+                      label="Received Date"
+                      column="receivedAt"
+                      sort={batchSort}
+                      onSort={sortBatches}
+                      firstDirection="desc"
+                    />
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {batches.map((batch) => (
+                  {batchesView.rows.map((batch) => (
                     <TableRow key={batch.batchId}>
                       <TableCell>{batch.quantity}</TableCell>
                       <TableCell>{formatDate(batch.expiryDate)}</TableCell>
                       <TableCell>{formatDateTime(batch.receivedAt)}</TableCell>
-                      <TableCell>{batch.availableFrom ? formatDate(batch.availableFrom) : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              <TablePagination
+                component="div"
+                count={batches.length}
+                page={batchesView.page}
+                rowsPerPage={ROWS_PER_PAGE}
+                rowsPerPageOptions={[]}
+                onPageChange={(_, next) => setBatchesPage(next)}
+                aria-label="Batches pages"
+              />
             </TableContainer>
           )}
 
@@ -219,33 +344,48 @@ export default function InventoryDetailPage() {
               <Table role="table" aria-label="Audit Trail">
                 <TableHead>
                   <TableRow>
-                    <TableCell component="th" scope="col">Action</TableCell>
-                    <TableCell component="th" scope="col">Previous On Hand</TableCell>
-                    <TableCell component="th" scope="col">New On Hand</TableCell>
-                    <TableCell component="th" scope="col">Change</TableCell>
-                    <TableCell component="th" scope="col">Reason</TableCell>
-                    <TableCell component="th" scope="col">Actor</TableCell>
-                    <TableCell component="th" scope="col">Timestamp</TableCell>
+                    <SortHeader label="Action" column="action" sort={auditSort} onSort={sortAudit} />
+                    <SortHeader label="Previous On Hand" column="previousOnHand" sort={auditSort} onSort={sortAudit} />
+                    <SortHeader label="New On Hand" column="newOnHand" sort={auditSort} onSort={sortAudit} />
+                    <SortHeader label="Change" column="quantityDelta" sort={auditSort} onSort={sortAudit} />
+                    <SortHeader label="Reason" column="reason" sort={auditSort} onSort={sortAudit} />
+                    <SortHeader label="Modified By" column="modifiedBy" sort={auditSort} onSort={sortAudit} />
+                    <SortHeader
+                      label="Timestamp"
+                      column="createdAt"
+                      sort={auditSort}
+                      onSort={sortAudit}
+                      firstDirection="desc"
+                    />
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {auditLog.map((entry, idx) => (
+                  {auditView.rows.map((entry, idx) => (
                     // No stable id on an audit entry (same constraint
                     // CustomerDetailPage's status-history table notes) -
                     // createdAt + index is safe since this list is
                     // read-only and never reordered by the user.
-                    <TableRow key={`${entry.createdAt}-${idx}`}>
-                      <TableCell>{entry.actionType === 'ADJUST' ? 'Adjust' : 'Receive'}</TableCell>
+                    <TableRow key={`${entry.createdAt}-${auditView.offset + idx}`}>
+                      <TableCell>{actionLabel(entry)}</TableCell>
                       <TableCell>{entry.previousOnHand}</TableCell>
                       <TableCell>{entry.newOnHand}</TableCell>
                       <TableCell>{entry.quantityDelta > 0 ? `+${entry.quantityDelta}` : entry.quantityDelta}</TableCell>
                       <TableCell>{entry.reason ?? '—'}</TableCell>
-                      <TableCell>{entry.actorAdminId}</TableCell>
+                      <TableCell>{adminName(entry.actorAdminId)}</TableCell>
                       <TableCell>{formatDateTime(entry.createdAt)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              <TablePagination
+                component="div"
+                count={auditLog.length}
+                page={auditView.page}
+                rowsPerPage={ROWS_PER_PAGE}
+                rowsPerPageOptions={[]}
+                onPageChange={(_, next) => setAuditPage(next)}
+                aria-label="Audit Trail pages"
+              />
             </TableContainer>
           )}
 

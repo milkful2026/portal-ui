@@ -169,6 +169,16 @@ export const adminUsersApi = {
 };
 
 // Role-based page access (identity-auth).
+// Admin ids -> names (any signed-in admin), for "Modified By" columns.
+// At most 100 ids per call.
+export const adminDirectoryApi = {
+  lookup: (ids: string[]) =>
+    request<{ items: { id: string; name: string }[] }>(
+      `/admin/directory?ids=${encodeURIComponent(ids.slice(0, 100).join(','))}`,
+      { method: 'GET' },
+    ).then((d) => d.items),
+};
+
 export const adminAccessApi = {
   me: () => request<AdminAccess>('/admin/me/access', { method: 'GET' }),
 };
@@ -267,6 +277,14 @@ export const catalogApi = {
     request<CatalogProduct>('/products', { method: 'POST', body: JSON.stringify(payload) }),
   updateProduct: (productId: string, payload: UpdateCatalogProductRequest) =>
     request<CatalogProduct>(`/products/${productId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  // The raw file is the request body; the service stores it and sets the
+  // product's imageUrl, returning the updated product.
+  uploadProductImage: (productId: string, file: File) =>
+    request<CatalogProduct>(`/admin/products/${productId}/image`, {
+      method: 'PUT',
+      body: file,
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    }),
   // pageSize=500 - same "load the realistic full history in one call, not
   // true pagination" choice as inventoryApi.getAuditLog above, for the
   // identical reason (see InventoryDetailPage.tsx's own truncation-notice
