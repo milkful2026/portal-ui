@@ -32,6 +32,7 @@ import {
   useUpdateProductMutation,
 } from './hooks';
 import ProductFormFields, { ProductFormErrors, ProductFormValues } from './ProductFormFields';
+import ProductImagePicker from './ProductImagePicker';
 import CatalogStatusBadge from './CatalogStatusBadge';
 import DeactivateProductDialog from './DeactivateProductDialog';
 
@@ -276,6 +277,19 @@ export default function CatalogDetailPage() {
                   onChange={handleChange}
                   reason={reason}
                   onReasonChange={setReason}
+                  imageField={
+                    <ProductImagePicker
+                      imageUrl={values.imageUrl}
+                      productId={product.id}
+                      disabled={updateMutation.isPending}
+                      onUploaded={(updated) => {
+                        const url = updated.imageUrl ?? '';
+                        setValues((prev) => (prev ? { ...prev, imageUrl: url } : prev));
+                        setOriginalValues((prev) => (prev ? { ...prev, imageUrl: url } : prev));
+                        enqueueSnackbar('Image uploaded.', { variant: 'success' });
+                      }}
+                    />
+                  }
                 />
                 <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end' }}>
                   <Button type="submit" variant="contained" disabled={updateMutation.isPending}>

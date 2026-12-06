@@ -366,6 +366,17 @@ export const handlers = [
     });
   }),
 
+  http.get('/v1/admin/directory', ({ request }) => {
+    const authError = requireAuth(request);
+    if (authError) return authError;
+    const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',').filter(Boolean);
+    const items = ids.flatMap((id) => {
+      const admin = findById(id);
+      return admin ? [{ id, name: admin.name }] : [];
+    });
+    return ok({ items });
+  }),
+
   http.get('/v1/admin/me/access', ({ request }) => {
     const authError = requireAuth(request);
     if (authError) return authError;
@@ -1001,6 +1012,29 @@ export const handlers = [
     });
 
     return ok(product, 201);
+  }),
+
+  http.put('/v1/admin/products/:productId/image', async ({ request, params }) => {
+    const authError = requireCatalogRole(request);
+    if (authError) return authError;
+    const product = findCatalogProduct(params.productId as string);
+    if (!product) return fail(CatalogErrorCode.PRODUCT_NOT_FOUND, 'Product not found', 404);
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    const startsWith = (sig: number[]) => sig.every((b, i) => bytes[i] === b);
+    const type = startsWith([0xff, 0xd8, 0xff])
+      ? 'image/jpeg'
+      : startsWith([0x89, 0x50, 0x4e, 0x47])
+        ? 'image/png'
+        : startsWith([0x52, 0x49, 0x46, 0x46]) && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+          ? 'image/webp'
+          : null;
+    if (bytes.length === 0) return fail(CatalogErrorCode.VALIDATION_ERROR, 'Choose an image to upload', 400);
+    if (bytes.length > 5 * 1024 * 1024) return fail(CatalogErrorCode.VALIDATION_ERROR, 'Image must be 5 MB or smaller', 400);
+    if (!type) return fail(CatalogErrorCode.VALIDATION_ERROR, 'Upload a JPG, PNG or WebP image', 400);
+    let binary = '';
+    bytes.forEach((b) => (binary += String.fromCharCode(b)));
+    product.imageUrl = `data:${type};base64,${btoa(binary)}`;
+    return ok(product);
   }),
 
   http.patch('/v1/products/:productId', async ({ request, params }) => {

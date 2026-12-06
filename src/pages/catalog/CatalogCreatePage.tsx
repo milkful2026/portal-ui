@@ -17,6 +17,8 @@ import {
 import { logAdminAnalyticsEvent } from '../../utils/analytics';
 import { useCategoriesQuery, useCreateProductMutation } from './hooks';
 import ProductFormFields, { ProductFormErrors, ProductFormValues } from './ProductFormFields';
+import ProductImagePicker from './ProductImagePicker';
+import { useUploadProductImageMutation } from './hooks';
 
 const EMPTY_VALUES: ProductFormValues = {
   name: '',
@@ -45,6 +47,8 @@ export default function CatalogCreatePage() {
   const { enqueueSnackbar } = useSnackbar();
   const { data: categories } = useCategoriesQuery();
   const createMutation = useCreateProductMutation();
+  const uploadImage = useUploadProductImageMutation();
+  const [imageFile, setImageFile] = useState<File | null>(null);
 
   const [values, setValues] = useState<ProductFormValues>(EMPTY_VALUES);
   const [reason, setReason] = useState('');
@@ -85,11 +89,23 @@ export default function CatalogCreatePage() {
         subscriptionEligible: values.subscriptionEligible,
         isVeg: values.isVeg,
         isOrganic: values.isOrganic,
-        imageUrl: values.imageUrl.trim() || null,
+        imageUrl: null,
         reason: reason.trim() || undefined,
       });
       logAdminAnalyticsEvent('catalog.product_created', created.id);
       enqueueSnackbar(`Product ${created.name} created.`, { variant: 'success' });
+      if (imageFile) {
+        // The product exists now, so its image can be uploaded. If that
+        // fails the product is still created; say so and carry on.
+        try {
+          await uploadImage.mutateAsync({ productId: created.id, file: imageFile });
+        } catch (err) {
+          enqueueSnackbar(
+            `The image couldn't be uploaded${err instanceof ApiError ? `: ${err.message}` : ''}. Add it from the product page.`,
+            { variant: 'warning' },
+          );
+        }
+      }
       navigate(`/catalog/${created.id}`);
     } catch (err) {
       // Workflow (section 6): a 404 CATEGORY_NOT_FOUND is handled
@@ -127,6 +143,14 @@ export default function CatalogCreatePage() {
               onChange={handleChange}
               reason={reason}
               onReasonChange={setReason}
+              imageField={
+                <ProductImagePicker
+                  imageUrl=""
+                  pendingFile={imageFile}
+                  onPendingFileChange={setImageFile}
+                  disabled={createMutation.isPending || uploadImage.isPending}
+                />
+              }
             />
             <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end' }}>
               <Button component={RouterLink} to="/catalog" disabled={createMutation.isPending}>
