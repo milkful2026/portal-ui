@@ -17,6 +17,11 @@ import Paper from '@mui/material/Paper';
 import Chip from '@mui/material/Chip';
 import Link from '@mui/material/Link';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import { useAuth } from '../../auth/AuthContext';
+import { normaliseMobile } from '../../utils/newCustomer';
 import { useCustomerDetailQuery } from './hooks';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import { formatDateTime } from '../../utils/formatters';
@@ -36,6 +41,7 @@ import { profileChangeLabel, profileValueLines } from '../../utils/profileHistor
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data: customer, isLoading, isError, refetch } = useCustomerDetailQuery(id);
+  const { hasPage } = useAuth();
 
   return (
     <Box>
@@ -73,6 +79,8 @@ export default function CustomerDetailPage() {
             </Typography>
             <CustomerStatusBadge status={customer.status} />
           </Stack>
+
+          <CustomerActivityLinks mobile={customer.mobile} hasPage={hasPage} />
 
           <Card variant="outlined" sx={{ mb: 3 }}>
             <CardContent>
@@ -230,5 +238,34 @@ export default function CustomerDetailPage() {
         </>
       )}
     </Box>
+  );
+}
+
+/** This customer's orders, wallet entries and payments: each opens that
+ * page filtered by their mobile number (the pages' "Customer mobile"
+ * filter, which can be cleared there). Shown only for pages the admin's
+ * roles grant. */
+function CustomerActivityLinks({
+  mobile,
+  hasPage,
+}: {
+  mobile: string;
+  hasPage: (page: 'orders' | 'transactions') => boolean;
+}) {
+  const query = `mobile=${encodeURIComponent(normaliseMobile(mobile))}`;
+  const links = [
+    hasPage('orders') && { label: 'Orders', to: `/orders?${query}`, icon: <ReceiptLongIcon /> },
+    hasPage('transactions') && { label: 'Wallet', to: `/transactions?${query}`, icon: <AccountBalanceWalletIcon /> },
+    hasPage('transactions') && { label: 'Payments', to: `/transactions?tab=payments&${query}`, icon: <PaymentsIcon /> },
+  ].filter((link): link is { label: string; to: string; icon: JSX.Element } => Boolean(link));
+  if (links.length === 0) return null;
+  return (
+    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 3 }} aria-label="Customer activity">
+      {links.map((link) => (
+        <Button key={link.label} component={RouterLink} to={link.to} variant="outlined" size="small" startIcon={link.icon}>
+          {link.label}
+        </Button>
+      ))}
+    </Stack>
   );
 }
