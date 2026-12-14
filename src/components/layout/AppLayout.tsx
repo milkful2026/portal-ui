@@ -17,6 +17,8 @@ import GroupIcon from '@mui/icons-material/Group';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import CategoryIcon from '@mui/icons-material/Category';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useAuth } from '../../auth/AuthContext';
@@ -41,6 +43,8 @@ export default function AppLayout() {
     { label: 'Customers', to: '/customer-accounts', icon: <PeopleAltIcon />, page: 'customer_accounts' as const },
     { label: 'Inventory', to: '/inventory', icon: <Inventory2Icon />, page: 'inventory' as const },
     { label: 'Catalog', to: '/catalog', icon: <CategoryIcon />, page: 'catalog' as const },
+    { label: 'Orders', to: '/orders', icon: <ReceiptLongIcon />, page: 'orders' as const },
+    { label: 'Transactions', to: '/transactions', icon: <AccountBalanceWalletIcon />, page: 'transactions' as const },
   ].filter((item) => item.page === null || hasPage(item.page));
 
   function handleLogout() {

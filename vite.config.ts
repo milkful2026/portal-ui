@@ -89,6 +89,25 @@ export default defineConfig(({ mode }) => {
             changeOrigin: true,
             rewrite: (path: string) => path.replace(/^\/v1/, ''),
           },
+          // Orders and Transactions: the Order (8009), Wallet (8006) and
+          // Payment (8007) services, ports per services/local-dev's
+          // docker-compose.yml. Like catalog, their routes have no /v1
+          // prefix, so it's stripped here.
+          '/v1/admin/orders': {
+            target: 'http://localhost:8009',
+            changeOrigin: true,
+            rewrite: (path: string) => path.replace(/^\/v1/, ''),
+          },
+          '/v1/admin/wallet': {
+            target: 'http://localhost:8006',
+            changeOrigin: true,
+            rewrite: (path: string) => path.replace(/^\/v1/, ''),
+          },
+          '/v1/admin/payments': {
+            target: 'http://localhost:8007',
+            changeOrigin: true,
+            rewrite: (path: string) => path.replace(/^\/v1/, ''),
+          },
           '/v1': {
             // Real identity-auth service running via services/local-dev
             // (docker compose up -d), port 8001 per that service's own
