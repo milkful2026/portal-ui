@@ -42,6 +42,18 @@ import {
   UpdateCatalogCategoryRequest,
   UpdateCatalogProductRequest,
 } from './types';
+import type {
+  AdminOrder,
+  AdminOrderFilters,
+  AdminPage,
+  AdminPayment,
+  AdminPaymentDetail,
+  CancelOrderRequest,
+  CustomerSummary,
+  PaymentFilters,
+  WalletLedgerEntry,
+  WalletTransactionFilters,
+} from './types';
 import { isTokenExpired } from '../utils/tokenExpiry';
 
 const BASE_URL = '/v1';
@@ -300,4 +312,57 @@ export const catalogApi = {
     request<CatalogCategory>('/categories', { method: 'POST', body: JSON.stringify(payload) }),
   updateCategory: (categoryId: string, payload: UpdateCatalogCategoryRequest) =>
     request<CatalogCategory>(`/categories/${categoryId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+};
+
+/** `?a=1&b=2` from the set values (undefined, null and '' are left out). */
+function queryString(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
+  });
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
+// Orders (Order service, /v1/admin/orders). Gated by the "orders" page.
+export const ordersApi = {
+  list: (filters: AdminOrderFilters) =>
+    request<AdminPage<AdminOrder>>(`/admin/orders${queryString({ ...filters })}`, { method: 'GET' }),
+  get: (orderId: string) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(orderId)}`, { method: 'GET' }),
+  cancel: (orderId: string, payload: CancelOrderRequest) =>
+    request<AdminOrder>(`/admin/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+// Transactions: wallet ledger entries (Wallet service) and payments
+// (Payment service). Both gated by the "transactions" page.
+export const walletAdminApi = {
+  listTransactions: ({ types, ...rest }: WalletTransactionFilters) =>
+    request<AdminPage<WalletLedgerEntry>>(
+      `/admin/wallet/transactions${queryString({ ...rest, types: types?.join(',') })}`,
+      { method: 'GET' },
+    ),
+};
+
+export const paymentsAdminApi = {
+  list: (filters: PaymentFilters) =>
+    request<AdminPage<AdminPayment>>(`/admin/payments${queryString({ ...filters })}`, { method: 'GET' }),
+  get: (paymentId: string) =>
+    request<AdminPaymentDetail>(`/admin/payments/${encodeURIComponent(paymentId)}`, { method: 'GET' }),
+};
+
+// Customer names for Orders/Transactions rows (User service). Allowed for
+// any of the customer_accounts, orders and transactions pages.
+export const customerLookupApi = {
+  bySubs: (subs: string[]) =>
+    request<{ items: CustomerSummary[] }>(
+      `/admin/customers/lookup?subs=${encodeURIComponent(subs.slice(0, 100).join(','))}`,
+      { method: 'GET' },
+    ),
+  byMobile: (mobile: string) =>
+    request<{ items: CustomerSummary[] }>(`/admin/customers/lookup?mobile=${encodeURIComponent(mobile)}`, {
+      method: 'GET',
+    }),
 };

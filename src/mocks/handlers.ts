@@ -39,6 +39,7 @@ import {
   nextId,
 } from './db';
 import { buildMockJwt } from './jwt';
+import { ordersHandlers } from './ordersHandlers';
 import { resolveCustomerTransition } from '../utils/customerTransitions';
 import { isFutureDate } from '../utils/futureDate';
 import { checkAdjustmentFloor, computeAvailable, computeStockState } from '../utils/inventoryAdjustment';
@@ -296,6 +297,10 @@ function recordFailure(email: string) {
 }
 
 export const handlers = [
+  // Orders/Transactions first: their customer lookup must precede
+  // /v1/admin/customers/:id below.
+  ...ordersHandlers(requirePage),
+
   http.post('/v1/admin/auth/login', async ({ request }) => {
     const body = (await request.json()) as LoginRequest;
     const user = findByEmail(body.email);

@@ -112,6 +112,8 @@ export const ASSIGNABLE_PAGE_OPTIONS: PageOption[] = [
   { key: 'customer_accounts', label: 'Customer Accounts' },
   { key: 'inventory', label: 'Inventory' },
   { key: 'catalog', label: 'Catalog' },
+  { key: 'orders', label: 'Orders' },
+  { key: 'transactions', label: 'Transactions' },
 ];
 const ALL_PAGES: PageKey[] = [...ASSIGNABLE_PAGE_OPTIONS.map((p) => p.key), 'users', 'roles'];
 
@@ -119,7 +121,7 @@ const ALL_PAGES: PageKey[] = [...ASSIGNABLE_PAGE_OPTIONS.map((p) => p.key), 'use
  * read (see withUserCount), never stored. */
 export let adminRoles: AdminRoleDefinition[] = [
   { id: 'role-superadmin', name: SUPER_ADMIN_ROLE, description: 'Full access, including user and role management', isSystem: true, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
-  { id: 'role-ops', name: 'Ops', description: 'Day-to-day operations', isSystem: false, pages: ['customer_accounts', 'inventory', 'catalog'], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
+  { id: 'role-ops', name: 'Ops', description: 'Day-to-day operations', isSystem: false, pages: ['customer_accounts', 'inventory', 'catalog', 'orders', 'transactions'], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
   { id: 'role-finance', name: 'Finance', description: null, isSystem: false, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
   { id: 'role-support', name: 'Support', description: null, isSystem: false, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },
   { id: 'role-marketing', name: 'Marketing', description: null, isSystem: false, pages: [], userCount: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT },

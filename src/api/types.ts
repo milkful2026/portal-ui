@@ -21,7 +21,14 @@ export const SUPER_ADMIN_ROLE = 'SuperAdmin';
 /** Portal pages access is granted by. Keys match identity-auth's page
  * catalog (src/domain/admin_models.py). `users` and `roles` are
  * SuperAdmin-only and never assignable to other roles. */
-export type PageKey = 'customer_accounts' | 'inventory' | 'catalog' | 'users' | 'roles';
+export type PageKey =
+  | 'customer_accounts'
+  | 'inventory'
+  | 'catalog'
+  | 'orders'
+  | 'transactions'
+  | 'users'
+  | 'roles';
 
 export type AdminStatus = 'Active' | 'Pending' | 'Deactivated';
 
@@ -685,6 +692,163 @@ export const CatalogErrorCode = {
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   PRODUCT_NOT_FOUND: 'PRODUCT_NOT_FOUND',
   CATEGORY_NOT_FOUND: 'CATEGORY_NOT_FOUND',
+  FORBIDDEN: 'FORBIDDEN',
+  UNAUTHENTICATED: 'UNAUTHENTICATED',
+} as const;
+
+// ---- Orders & Transactions (admin portal) ----
+// Order service /v1/admin/orders, Wallet service /v1/admin/wallet/transactions,
+// Payment service /v1/admin/payments. Money is in paise; customers are
+// identified by their Cognito sub (`userId`), resolved to a name through
+// the User service's /v1/admin/customers/lookup.
+
+/** One page of an admin list (offset paging; `page` starts at 1). */
+export interface AdminPage<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PAYMENT_FAILED' | 'FAILED' | 'NEEDS_ATTENTION' | 'CANCELLED';
+export type OrderSource = 'SUBSCRIPTION' | 'CHECKOUT';
+export type RefundState = 'PENDING' | 'REFUNDED' | 'NOT_REQUIRED';
+export type ChargeState = 'NOT_CHARGED' | 'CHARGED' | 'UNKNOWN';
+export type CustomerCancelReason = 'ORDERED_BY_MISTAKE' | 'NOT_HOME' | 'CHANGED_MIND' | 'OTHER';
+
+export interface OrderItem {
+  productId: string;
+  quantity: number;
+}
+
+export interface AdminOrder {
+  orderId: string;
+  source: OrderSource;
+  checkoutId: string | null;
+  items: OrderItem[];
+  subscriptionId: string | null;
+  productId: string | null;
+  quantity: number | null;
+  amountPaise: number;
+  /** YYYY-MM-DD */
+  deliveryDate: string;
+  status: OrderStatus;
+  failureReason: string | null;
+  createdAt: string | null;
+  confirmedAt: string | null;
+  cancellableUntil: string | null;
+  cancelReason: CustomerCancelReason | null;
+  cancelledAt: string | null;
+  refundState: RefundState | null;
+  userId: string;
+  chargeState: ChargeState | null;
+  refundedAt: string | null;
+  cancelledBy: 'ADMIN' | 'CUSTOMER' | null;
+  cancelledByAdminId: string | null;
+  adminCancelNote: string | null;
+  /** Confirmed and not yet past its delivery day: an admin can cancel it. */
+  adminCanCancel: boolean;
+}
+
+export interface AdminOrderFilters {
+  status?: OrderStatus;
+  source?: OrderSource;
+  userId?: string;
+  /** Part of an order ID. */
+  orderId?: string;
+  deliveryFrom?: string;
+  deliveryTo?: string;
+  page: number;
+  pageSize: number;
+}
+
+export interface CancelOrderRequest {
+  reason: string;
+}
+
+export type LedgerType =
+  | 'OPENING'
+  | 'RECHARGE'
+  | 'ORDER_DEBIT'
+  | 'REFUND'
+  | 'CASHBACK'
+  | 'REFERRAL_CREDIT'
+  | 'ADJUSTMENT';
+
+export interface WalletLedgerEntry {
+  id: string;
+  userId: string;
+  type: LedgerType;
+  /** Signed: credits positive, debits negative. */
+  amountPaise: number;
+  balanceAfterPaise: number;
+  ref: string | null;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface WalletTransactionFilters {
+  types?: LedgerType[];
+  userId?: string;
+  /** YYYY-MM-DD, IST days. */
+  from?: string;
+  to?: string;
+  page: number;
+  pageSize: number;
+}
+
+export type PaymentStatus = 'CREATED' | 'CONFIRMING' | 'CONFIRMED' | 'FAILED';
+export type PaymentPurpose = 'WALLET_RECHARGE';
+
+export interface AdminPayment {
+  paymentId: string;
+  purpose: PaymentPurpose;
+  status: PaymentStatus;
+  amountPaise: number;
+  currency: string;
+  method: string | null;
+  razorpayOrderId: string | null;
+  razorpayPaymentId: string | null;
+  failureReason: string | null;
+  userId: string;
+  failureCode: string | null;
+  capturedAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface PaymentEventSummary {
+  source: string;
+  receivedAt: string | null;
+}
+
+export interface AdminPaymentDetail extends AdminPayment {
+  events: PaymentEventSummary[];
+}
+
+export interface PaymentFilters {
+  status?: PaymentStatus;
+  purpose?: PaymentPurpose;
+  userId?: string;
+  from?: string;
+  to?: string;
+  page: number;
+  pageSize: number;
+}
+
+/** A customer as the Orders and Transactions pages show them. */
+export interface CustomerSummary {
+  id: string;
+  cognitoSub: string;
+  name: string;
+  mobile: string;
+  status: CustomerStatus;
+}
+
+export const OrderErrorCode = {
+  ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
+  ORDER_NOT_CANCELLABLE: 'ORDER_NOT_CANCELLABLE',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
   FORBIDDEN: 'FORBIDDEN',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
 } as const;

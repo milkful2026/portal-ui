@@ -13,6 +13,9 @@ import CatalogListPage from './pages/catalog/CatalogListPage';
 import CatalogCreatePage from './pages/catalog/CatalogCreatePage';
 import CatalogDetailPage from './pages/catalog/CatalogDetailPage';
 import CategoriesPage from './pages/catalog/CategoriesPage';
+import OrdersListPage from './pages/orders/OrdersListPage';
+import OrderDetailPage from './pages/orders/OrderDetailPage';
+import TransactionsPage from './pages/transactions/TransactionsPage';
 import ForbiddenPage from './pages/forbidden/ForbiddenPage';
 import AppLayout from './components/layout/AppLayout';
 import { PageKey } from './api/types';
@@ -32,6 +35,9 @@ const PAGE_ROUTES: { path: string; page: PageKey; element: ReactNode }[] = [
   { path: '/catalog/categories', page: 'catalog', element: <CategoriesPage /> },
   { path: '/catalog/new', page: 'catalog', element: <CatalogCreatePage /> },
   { path: '/catalog/:productId', page: 'catalog', element: <CatalogDetailPage /> },
+  { path: '/orders', page: 'orders', element: <OrdersListPage /> },
+  { path: '/orders/:orderId', page: 'orders', element: <OrderDetailPage /> },
+  { path: '/transactions', page: 'transactions', element: <TransactionsPage /> },
 ];
 
 export default function App() {
