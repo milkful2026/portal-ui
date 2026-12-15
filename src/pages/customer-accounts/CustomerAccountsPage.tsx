@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import TextField from '@mui/material/TextField';
@@ -61,7 +61,25 @@ export default function CustomerAccountsPage() {
   const isTablet = useMediaQuery('(min-width:600px) and (max-width:1023px)');
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<CustomerStatus | 'All'>('All');
+  // The status filter lives in the URL (?status=Suspended), so a link —
+  // e.g. a dashboard chart slice — can open the list already filtered, and
+  // Back from a customer returns to the same filter.
+  const [params, setParams] = useSearchParams();
+  const statusParam = params.get('status');
+  const statusFilter: CustomerStatus | 'All' = STATUS_OPTIONS.includes(statusParam as CustomerStatus)
+    ? (statusParam as CustomerStatus)
+    : 'All';
+  const setStatusFilter = (next: CustomerStatus | 'All') => {
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        if (next === 'All') updated.delete('status');
+        else updated.set('status', next);
+        return updated;
+      },
+      { replace: true },
+    );
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());

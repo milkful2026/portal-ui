@@ -672,6 +672,18 @@ export function findCatalogProduct(productId: string): CatalogProduct | undefine
   return catalogProducts.find((p) => p.id === productId);
 }
 
+/** Names for the seeded inventory products. In the real system an
+ * inventory productId IS a catalog product id; the mock inventory uses its
+ * own ids (product-1...), so GET /v1/products/:id answers for them from
+ * here — enough for screens that only need the name. */
+export const inventoryProductNames: Record<string, string> = {
+  'product-1': 'Cow Milk 1L',
+  'product-2': 'Buffalo Milk 500ml',
+  'product-3': 'Fresh Paneer 200g',
+  'product-4': 'Set Curd 400g',
+  'product-5': 'Toned Milk 500ml',
+};
+
 export function findCatalogCategory(categoryId: string): CatalogCategory | undefined {
   return catalogCategories.find((c) => c.id === categoryId);
 }
