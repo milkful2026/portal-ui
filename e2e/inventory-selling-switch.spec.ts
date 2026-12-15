@@ -5,7 +5,7 @@ import { loginAs, OPS_ADMIN } from './helpers';
 // available 0 (quantities kept); on restores it.
 test('Ops admin turns selling off and back on for a product', async ({ page }) => {
   await loginAs(page, OPS_ADMIN);
-  await page.getByRole('link', { name: 'Inventory' }).click();
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Inventory' })).toBeVisible();
 
   const row = page.getByRole('row', { name: /^product-1\b/ });

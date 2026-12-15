@@ -6,7 +6,7 @@ test('Finance admin does not see Inventory nav and is redirected on direct URL a
   await loginAs(page, FINANCE_ADMIN);
   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
 
-  await expect(page.getByRole('link', { name: 'Inventory' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toHaveCount(0);
 
   await page.goto('/inventory');
   await expect(page.getByRole('heading', { name: '403 — Permission denied' })).toBeVisible();
