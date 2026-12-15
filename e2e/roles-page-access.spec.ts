@@ -43,10 +43,10 @@ test('SuperAdmin grants a page to a role and its users can open it', async ({ pa
 
   // A Finance user now sees Inventory, but still not Catalog or role management.
   await switchUser(page, FINANCE_ADMIN);
-  await expect(page.getByRole('link', { name: 'Inventory' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Catalog' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Roles & Access' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Inventory' }).click();
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click();
   await expect(page.getByRole('heading', { name: '403 — Permission denied' })).toHaveCount(0);
 });
 

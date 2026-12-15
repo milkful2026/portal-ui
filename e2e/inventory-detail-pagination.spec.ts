@@ -6,7 +6,7 @@ import { loginAs, OPS_ADMIN } from './helpers';
 test('Audit Trail pages at 10 rows and sorts by column', async ({ page }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPS_ADMIN);
-  await page.getByRole('link', { name: 'Inventory' }).click();
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click();
   await page.getByRole('link', { name: 'product-1' }).click();
   await expect(page.getByRole('heading', { name: 'product-1' })).toBeVisible();
 
