@@ -19,6 +19,7 @@ import {
   findById,
   findCatalogCategory,
   findCatalogProduct,
+  inventoryProductNames,
   findCustomerById,
   findInventoryRecord,
   getCatalogAuditLog,
@@ -572,7 +573,14 @@ export const handlers = [
   http.get('/v1/admin/customers', ({ request }) => {
     const authError = requireCustomerRole(request);
     if (authError) return authError;
-    return ok({ items: customerAccounts, total: customerAccounts.length, page: 1, pageSize: customerAccounts.length });
+    // `status` and `pageSize` as the User service reads them; with neither,
+    // everything (as the Customers page has always been served here).
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status');
+    const pageSizeParam = url.searchParams.get('pageSize');
+    const rows = status ? customerAccounts.filter((c) => c.status === status) : customerAccounts;
+    const pageSize = pageSizeParam ? Number(pageSizeParam) : rows.length;
+    return ok({ items: rows.slice(0, pageSize), total: rows.length, page: 1, pageSize });
   }),
 
   http.post('/v1/admin/customers', async ({ request }) => {
@@ -1003,6 +1011,10 @@ export const handlers = [
     void request;
     const product = findCatalogProduct(params.productId as string);
     if (!product) {
+      const inventoryName = inventoryProductNames[params.productId as string];
+      if (inventoryName) {
+        return ok({ ...catalogProducts[0], id: params.productId as string, name: inventoryName });
+      }
       return fail(CatalogErrorCode.PRODUCT_NOT_FOUND, 'Product not found', 404);
     }
     return ok(product);

@@ -19,6 +19,7 @@ import {
   AdminUser,
   CustomerAccount,
   CustomerAccountDetail,
+  CustomerStatus,
   CreateCustomerRequest,
   DeactivateCustomerRequest,
   InventoryItem,
@@ -154,6 +155,16 @@ async function request<T>(
   return undefined as unknown as T;
 }
 
+/** `?a=1&b=2` from the set values (undefined, null and '' are left out). */
+function queryString(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
+  });
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
 export const authApi = {
   login: (payload: LoginRequest) =>
     request<LoginResponseData>(
@@ -208,7 +219,11 @@ export const adminRolesApi = {
 // MA-139 (User Service) customer-account-management endpoints — see
 // specs/portal-ui/tasks/MA/MA-39/MA-141.md §4/§6.
 export const customerAccountsApi = {
-  list: () => request<ListCustomerAccountsResponseData>('/admin/customers', { method: 'GET' }),
+  // No arguments: the service's default page, as the Customers page loads it.
+  // `status`/`pageSize` (1-100) are for counts, e.g. the dashboard's
+  // `{ status, pageSize: 1 }` reads only `total`.
+  list: (params: { status?: CustomerStatus; pageSize?: number } = {}) =>
+    request<ListCustomerAccountsResponseData>(`/admin/customers${queryString(params)}`, { method: 'GET' }),
   get: (id: string) => request<CustomerAccountDetail>(`/admin/customers/${id}`, { method: 'GET' }),
   create: (payload: CreateCustomerRequest) =>
     request<CustomerAccountDetail>('/admin/customers', { method: 'POST', body: JSON.stringify(payload) }),
@@ -232,9 +247,10 @@ export const customerAccountsApi = {
 // etc, unlike the '/admin/customers' and '/admin/users' prefixes the two
 // earlier services use.
 export const inventoryApi = {
-  list: (stockState?: StockState | 'All') =>
+  // `pageSize` (1-500) is left to the service's default (50) unless given.
+  list: (stockState?: StockState | 'All', pageSize?: number) =>
     request<ListInventoryResponseData>(
-      `/inventory${stockState && stockState !== 'All' ? `?stockState=${stockState}` : ''}`,
+      `/inventory${queryString({ stockState: stockState === 'All' ? undefined : stockState, pageSize })}`,
       { method: 'GET' },
     ),
   getDetail: (productId: string) => request<InventoryItem>(`/inventory/${productId}`, { method: 'GET' }),
@@ -313,16 +329,6 @@ export const catalogApi = {
   updateCategory: (categoryId: string, payload: UpdateCatalogCategoryRequest) =>
     request<CatalogCategory>(`/categories/${categoryId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 };
-
-/** `?a=1&b=2` from the set values (undefined, null and '' are left out). */
-function queryString(params: Record<string, string | number | undefined | null>): string {
-  const search = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
-  });
-  const text = search.toString();
-  return text ? `?${text}` : '';
-}
 
 // Orders (Order service, /v1/admin/orders). Gated by the "orders" page.
 export const ordersApi = {
