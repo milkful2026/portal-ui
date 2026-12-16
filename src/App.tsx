@@ -15,11 +15,13 @@ import CatalogDetailPage from './pages/catalog/CatalogDetailPage';
 import CategoriesPage from './pages/catalog/CategoriesPage';
 import OrdersListPage from './pages/orders/OrdersListPage';
 import OrderDetailPage from './pages/orders/OrderDetailPage';
+import RecordOfflineSalePage from './pages/orders/offline/RecordOfflineSalePage';
+import EditOfflineSalePage from './pages/orders/offline/EditOfflineSalePage';
 import TransactionsPage from './pages/transactions/TransactionsPage';
 import ForbiddenPage from './pages/forbidden/ForbiddenPage';
 import AppLayout from './components/layout/AppLayout';
 import { PageKey } from './api/types';
-import { RequireAuth, RequirePage } from './routes/guards';
+import { RequireAuth, RequirePage, RequireSuperAdmin } from './routes/guards';
 
 /** Each route is gated by a portal page; which roles have that page is set
  * on the Roles & Access screen. The same page check runs server-side on
@@ -36,6 +38,17 @@ const PAGE_ROUTES: { path: string; page: PageKey; element: ReactNode }[] = [
   { path: '/catalog/new', page: 'catalog', element: <CatalogCreatePage /> },
   { path: '/catalog/:productId', page: 'catalog', element: <CatalogDetailPage /> },
   { path: '/orders', page: 'orders', element: <OrdersListPage /> },
+  // Before /orders/:orderId, which would match "offline" as an id.
+  { path: '/orders/offline/new', page: 'orders', element: <RecordOfflineSalePage /> },
+  {
+    path: '/orders/:orderId/offline/edit',
+    page: 'orders',
+    element: (
+      <RequireSuperAdmin>
+        <EditOfflineSalePage />
+      </RequireSuperAdmin>
+    ),
+  },
   { path: '/orders/:orderId', page: 'orders', element: <OrderDetailPage /> },
   { path: '/transactions', page: 'transactions', element: <TransactionsPage /> },
 ];

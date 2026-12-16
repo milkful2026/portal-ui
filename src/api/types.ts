@@ -193,12 +193,16 @@ export interface UpdateRoleRequest {
 export class ApiError extends Error {
   code: string;
   httpStatus: number;
+  /** Everything else in the error's `data` besides errorCode and message,
+   * e.g. `reason`, `fields` or `shortLines` (offline sales, MA-163). */
+  details: Record<string, unknown>;
 
-  constructor(code: string, message: string, httpStatus: number) {
+  constructor(code: string, message: string, httpStatus: number, details: Record<string, unknown> = {}) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.httpStatus = httpStatus;
+    this.details = details;
   }
 }
 
@@ -708,10 +712,13 @@ export interface AdminPage<T> {
   total: number;
   page: number;
   pageSize: number;
+  /** Orders filtered by `paymentStatus` only: the sum over every matching
+   * row, not just this page (MA-163 FR-10). */
+  totalAmountPaise?: number;
 }
 
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PAYMENT_FAILED' | 'FAILED' | 'NEEDS_ATTENTION' | 'CANCELLED';
-export type OrderSource = 'SUBSCRIPTION' | 'CHECKOUT';
+export type OrderSource = 'SUBSCRIPTION' | 'CHECKOUT' | 'OFFLINE';
 export type RefundState = 'PENDING' | 'REFUNDED' | 'NOT_REQUIRED';
 export type ChargeState = 'NOT_CHARGED' | 'CHARGED' | 'UNKNOWN';
 export type CustomerCancelReason = 'ORDERED_BY_MISTAKE' | 'NOT_HOME' | 'CHANGED_MIND' | 'OTHER';
@@ -719,6 +726,110 @@ export type CustomerCancelReason = 'ORDERED_BY_MISTAKE' | 'NOT_HOME' | 'CHANGED_
 export interface OrderItem {
   productId: string;
   quantity: number;
+}
+
+// ---- Offline sales (MA-163/MA-166) ----
+
+export type OfflinePaymentMethod = 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'CREDIT';
+/** Only a Credit sale starts Unpaid. */
+export type OfflinePaymentStatus = 'PAID' | 'UNPAID';
+export type OfflineChangeAction = 'EDIT' | 'CANCEL' | 'PAID' | 'UNPAID';
+
+export interface OfflineSaleLine {
+  lineNo: number;
+  productId: string;
+  quantity: number;
+  /** Per unit, before GST. */
+  unitPricePaise: number;
+  lineTotalPaise: number;
+}
+
+/** A history row's before/after: the whole sale (edit, cancel) or just its
+ * payment fields (marked paid or unpaid). */
+export interface OfflineSnapshot {
+  soldByAdminId?: string;
+  saleDate?: string;
+  paymentMethod?: OfflinePaymentMethod;
+  paymentReference?: string | null;
+  paymentStatus?: OfflinePaymentStatus;
+  totalBeforeGstPaise?: number;
+  lines?: { productId: string; quantity: number; unitPricePaise: number }[];
+  settledVia?: OfflinePaymentMethod | null;
+  settledReference?: string | null;
+  settledOn?: string | null;
+  status?: string;
+}
+
+export interface OfflineSaleChange {
+  revision: number;
+  action: OfflineChangeAction;
+  changedByAdminId: string;
+  reason: string;
+  changedAt: string | null;
+  before: OfflineSnapshot;
+  after: OfflineSnapshot;
+}
+
+export interface OfflineSettlement {
+  receivedVia: OfflinePaymentMethod;
+  reference: string | null;
+  /** YYYY-MM-DD */
+  paidOn: string;
+  settledByAdminId: string;
+  settledAt: string | null;
+}
+
+export interface OfflineSaleDetail {
+  soldByAdminId: string;
+  enteredByAdminId: string;
+  paymentMethod: OfflinePaymentMethod;
+  paymentReference: string | null;
+  paymentStatus: OfflinePaymentStatus;
+  settlement: OfflineSettlement | null;
+  revision: number;
+  totalBeforeGstPaise: number;
+  lines: OfflineSaleLine[];
+  changes: OfflineSaleChange[];
+}
+
+export interface OfflineSaleLineInput {
+  productId: string;
+  quantity: number;
+  unitPricePaise: number;
+}
+
+export interface RecordOfflineSaleRequest {
+  customerSub: string;
+  soldByAdminId: string;
+  /** YYYY-MM-DD */
+  saleDate: string;
+  paymentMethod: OfflinePaymentMethod;
+  paymentReference: string | null;
+  lines: OfflineSaleLineInput[];
+}
+
+export interface EditOfflineSaleRequest extends Omit<RecordOfflineSaleRequest, 'customerSub'> {
+  expectedRevision: number;
+  reason: string;
+}
+
+export interface OfflineCorrectionRequest {
+  expectedRevision: number;
+  reason: string;
+}
+
+export interface MarkPaidRequest {
+  expectedRevision: number;
+  receivedVia: Exclude<OfflinePaymentMethod, 'CREDIT'>;
+  paymentReference: string | null;
+  paidOn: string;
+}
+
+/** A short line in a 409 INSUFFICIENT_STOCK (MA-164). */
+export interface ShortLine {
+  productId: string;
+  requested?: number;
+  available: number;
 }
 
 export interface AdminOrder {
@@ -748,11 +859,21 @@ export interface AdminOrder {
   adminCancelNote: string | null;
   /** Confirmed and not yet past its delivery day: an admin can cancel it. */
   adminCanCancel: boolean;
+  /** Offline sales only (list and detail). */
+  soldByAdminId?: string;
+  paymentMethod?: OfflinePaymentMethod;
+  paymentStatus?: OfflinePaymentStatus;
+  /** Offline sales' detail only. */
+  offline?: OfflineSaleDetail;
 }
 
 export interface AdminOrderFilters {
   status?: OrderStatus;
   source?: OrderSource;
+  /** Comma-separated sources to leave out (the dashboard leaves out OFFLINE). */
+  excludeSource?: string;
+  /** Offline sales only. */
+  paymentStatus?: OfflinePaymentStatus;
   userId?: string;
   /** Part of an order ID. */
   orderId?: string;

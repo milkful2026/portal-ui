@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { PageKey } from '../api/types';
+import { useIsSuperAdmin } from '../hooks/useIsSuperAdmin';
 import { useAuth } from '../auth/AuthContext';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -32,5 +33,13 @@ export function RequirePage({ page, children }: { page: PageKey; children: React
     return <Navigate to="/403" replace />;
   }
 
+  return <>{children}</>;
+}
+
+/** Like RequirePage, for screens only a SuperAdmin may use (editing an
+ * offline sale). Sends anyone else to /403. */
+export function RequireSuperAdmin({ children }: { children: ReactNode }) {
+  const isSuperAdmin = useIsSuperAdmin();
+  if (!isSuperAdmin) return <Navigate to="/403" replace />;
   return <>{children}</>;
 }

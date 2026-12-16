@@ -51,6 +51,10 @@ import type {
   AdminPaymentDetail,
   CancelOrderRequest,
   CustomerSummary,
+  EditOfflineSaleRequest,
+  MarkPaidRequest,
+  OfflineCorrectionRequest,
+  RecordOfflineSaleRequest,
   PaymentFilters,
   WalletLedgerEntry,
   WalletTransactionFilters,
@@ -137,7 +141,11 @@ async function request<T>(
 
   if (!response.ok) {
     if (body && body.status === 'error') {
-      throw new ApiError(body.data.errorCode, body.data.message, response.status);
+      const { errorCode, message, ...details } = body.data as { errorCode: string; message: string } & Record<
+        string,
+        unknown
+      >;
+      throw new ApiError(errorCode, message, response.status, details);
     }
     if (response.status === 403) {
       throw new ApiError('FORBIDDEN', 'Permission denied', 403);
@@ -201,6 +209,11 @@ export const adminDirectoryApi = {
       `/admin/directory?ids=${encodeURIComponent(ids.slice(0, 100).join(','))}`,
       { method: 'GET' },
     ).then((d) => d.items),
+  // Every active portal user, for "Sold by" (MA-165). `truncated` past 500.
+  listAll: () =>
+    request<{ items: { id: string; name: string }[]; truncated: boolean }>('/admin/directory?all=true', {
+      method: 'GET',
+    }),
 };
 
 export const adminAccessApi = {
@@ -304,6 +317,11 @@ export const catalogApi = {
   },
   listCategories: () => request<CatalogCategory[]>('/categories', { method: 'GET' }),
   getProduct: (productId: string) => request<CatalogProduct>(`/products/${productId}`, { method: 'GET' }),
+  // Public search: active products only (any signed-in admin).
+  search: (q: string) =>
+    request<{ products: CatalogProduct[] }>(`/search${queryString({ q })}`, { method: 'GET' }).then(
+      (d) => d.products,
+    ),
   createProduct: (payload: CreateCatalogProductRequest) =>
     request<CatalogProduct>('/products', { method: 'POST', body: JSON.stringify(payload) }),
   updateProduct: (productId: string, payload: UpdateCatalogProductRequest) =>
@@ -340,6 +358,34 @@ export const ordersApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  // Offline sales (MA-163). One Idempotency-Key per form open: a resend
+  // returns the sale already recorded.
+  recordOffline: (payload: RecordOfflineSaleRequest, idempotencyKey: string) =>
+    request<AdminOrder>('/admin/orders/offline', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  editOffline: (orderId: string, payload: EditOfflineSaleRequest) =>
+    request<AdminOrder>(`/admin/orders/${encodeURIComponent(orderId)}/offline`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  cancelOffline: (orderId: string, payload: OfflineCorrectionRequest) =>
+    request<AdminOrder>(`/admin/orders/${encodeURIComponent(orderId)}/offline/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  markPaid: (orderId: string, payload: MarkPaidRequest) =>
+    request<AdminOrder>(`/admin/orders/${encodeURIComponent(orderId)}/offline/mark-paid`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  markUnpaid: (orderId: string, payload: OfflineCorrectionRequest) =>
+    request<AdminOrder>(`/admin/orders/${encodeURIComponent(orderId)}/offline/mark-unpaid`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 // Transactions: wallet ledger entries (Wallet service) and payments
@@ -371,4 +417,10 @@ export const customerLookupApi = {
     request<{ items: CustomerSummary[] }>(`/admin/customers/lookup?mobile=${encodeURIComponent(mobile)}`, {
       method: 'GET',
     }),
+  // Name or mobile search, Active B2B customers only (offline sales, MA-165).
+  searchB2b: (search: string) =>
+    request<{ items: CustomerSummary[] }>(
+      `/admin/customers/lookup${queryString({ search, accountType: 'B2B', status: 'Active', limit: 20 })}`,
+      { method: 'GET' },
+    ).then((d) => d.items),
 };

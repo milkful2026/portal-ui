@@ -20,6 +20,9 @@ import { ApiError } from '../../api/types';
 import { useOrderQuery, useProductNames } from './hooks';
 import OrderStatusBadge from './OrderStatusBadge';
 import CancelOrderDialog from './CancelOrderDialog';
+import OfflineSaleSection from './offline/OfflineSaleSection';
+import { CancelOfflineSaleDialog, MarkPaidDialog, MarkUnpaidDialog } from './offline/dialogs';
+import { useIsSuperAdmin } from '../../hooks/useIsSuperAdmin';
 import CustomerCell from '../../components/CustomerCell';
 import { useCustomerNames } from '../../hooks/useCustomerNames';
 import { useAdminNames } from '../../hooks/useAdminNames';
@@ -56,6 +59,10 @@ export default function OrderDetailPage() {
   const productName = useProductNames(order?.items.map((i) => i.productId) ?? []);
   const adminName = useAdminNames(order?.cancelledByAdminId ? [order.cancelledByAdminId] : []);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [offlineDialog, setOfflineDialog] = useState<'cancel' | 'paid' | 'unpaid' | null>(null);
+  const isSuperAdmin = useIsSuperAdmin();
+  const offline = order?.offline;
+  const open = order?.status !== 'CANCELLED';
 
   const notFound = error instanceof ApiError && error.httpStatus === 404;
 
@@ -99,10 +106,34 @@ export default function OrderDetailPage() {
               </Typography>
               <OrderStatusBadge status={order.status} />
             </Stack>
-            {order.adminCanCancel && (
+            {order.adminCanCancel && !offline && (
               <Button variant="outlined" color="error" onClick={() => setCancelOpen(true)}>
                 Cancel order
               </Button>
+            )}
+            {offline && open && (
+              <Stack direction="row" spacing={1}>
+                {offline.paymentStatus === 'UNPAID' && (
+                  <Button variant="contained" onClick={() => setOfflineDialog('paid')}>
+                    Mark as paid
+                  </Button>
+                )}
+                {isSuperAdmin && offline.paymentStatus === 'PAID' && offline.paymentMethod === 'CREDIT' && (
+                  <Button variant="outlined" onClick={() => setOfflineDialog('unpaid')}>
+                    Mark as unpaid
+                  </Button>
+                )}
+                {isSuperAdmin && (
+                  <>
+                    <Button variant="outlined" component={RouterLink} to={`/orders/${order.orderId}/offline/edit`}>
+                      Edit
+                    </Button>
+                    <Button variant="outlined" color="error" onClick={() => setOfflineDialog('cancel')}>
+                      Cancel sale
+                    </Button>
+                  </>
+                )}
+              </Stack>
             )}
           </Stack>
 
@@ -113,8 +144,8 @@ export default function OrderDetailPage() {
                   <CustomerCell userId={order.userId} customers={customers} />
                 </Field>
                 <Field label="Type">{ORDER_SOURCE_LABELS[order.source]}</Field>
-                <Field label="Delivery Date">{formatDate(order.deliveryDate)}</Field>
-                <Field label="Amount">{formatPaise(order.amountPaise)}</Field>
+                <Field label={offline ? 'Sale date' : 'Delivery Date'}>{formatDate(order.deliveryDate)}</Field>
+                <Field label={offline ? 'Total before GST' : 'Amount'}>{formatPaise(order.amountPaise)}</Field>
                 <Field label="Placed">{formatDateTime(order.createdAt)}</Field>
                 <Field label="Confirmed">{formatDateTime(order.confirmedAt)}</Field>
                 {order.subscriptionId && <Field label="Subscription">{order.subscriptionId}</Field>}
@@ -150,20 +181,26 @@ export default function OrderDetailPage() {
                     <Field label="Reason">
                       {cancellationSummary(order) ?? failureReasonLabel(order.failureReason) ?? '—'}
                     </Field>
-                    <Field label="Refund">
-                      {order.refundState ? REFUND_STATE_LABELS[order.refundState] : '—'}
-                      {order.refundedAt && (
-                        <Typography variant="body2" color="text.secondary">
-                          {formatDateTime(order.refundedAt)}
-                        </Typography>
-                      )}
-                    </Field>
+                    {!offline && (
+                      <Field label="Refund">
+                        {order.refundState ? REFUND_STATE_LABELS[order.refundState] : '—'}
+                        {order.refundedAt && (
+                          <Typography variant="body2" color="text.secondary">
+                            {formatDateTime(order.refundedAt)}
+                          </Typography>
+                        )}
+                      </Field>
+                    )}
                   </Stack>
                 </CardContent>
               </Card>
             </>
           )}
 
+          {offline && <OfflineSaleSection offline={offline} productName={productName} />}
+
+          {!offline && (
+          <>
           <Typography variant="h3" sx={{ mb: 2 }}>
             Items
           </Typography>
@@ -185,8 +222,21 @@ export default function OrderDetailPage() {
               </TableBody>
             </Table>
           </TableContainer>
+          </>
+          )}
 
           <CancelOrderDialog order={order} open={cancelOpen} onClose={() => setCancelOpen(false)} />
+          {offline && (
+            <>
+              <CancelOfflineSaleDialog
+                order={order}
+                open={offlineDialog === 'cancel'}
+                onClose={() => setOfflineDialog(null)}
+              />
+              <MarkPaidDialog order={order} open={offlineDialog === 'paid'} onClose={() => setOfflineDialog(null)} />
+              <MarkUnpaidDialog order={order} open={offlineDialog === 'unpaid'} onClose={() => setOfflineDialog(null)} />
+            </>
+          )}
         </>
       )}
     </Box>

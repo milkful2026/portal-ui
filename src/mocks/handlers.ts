@@ -378,7 +378,16 @@ export const handlers = [
   http.get('/v1/admin/directory', ({ request }) => {
     const authError = requireAuth(request);
     if (authError) return authError;
-    const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',').filter(Boolean);
+    const url = new URL(request.url);
+    // Every active portal user, for an offline sale's "Sold by" (MA-165).
+    if (url.searchParams.get('all') === 'true') {
+      const active = adminUsers
+        .filter((a) => a.status === 'Active')
+        .map((a) => ({ id: a.id, name: a.name }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return ok({ items: active.slice(0, 500), truncated: active.length > 500 });
+    }
+    const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean);
     const items = ids.flatMap((id) => {
       const admin = findById(id);
       return admin ? [{ id, name: admin.name }] : [];
@@ -1007,6 +1016,15 @@ export const handlers = [
   // read (same endpoint the consumer app uses; FR-7's is_active-doesn't-
   // 404 behavior from MA-156 lives here too, not just on the real
   // backend).
+  // Catalog's public search: active products whose name matches.
+  http.get('/v1/search', ({ request }) => {
+    const authError = requireAuth(request);
+    if (authError) return authError;
+    const q = (new URL(request.url).searchParams.get('q') ?? '').trim().toLowerCase();
+    const products = catalogProducts.filter((p) => p.isActive && (!q || p.name.toLowerCase().includes(q)));
+    return ok({ products });
+  }),
+
   http.get('/v1/products/:productId', ({ request, params }) => {
     void request;
     const product = findCatalogProduct(params.productId as string);
