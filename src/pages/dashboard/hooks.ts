@@ -31,7 +31,15 @@ export function useOrderCounts(day: string) {
       queryKey: ['dashboard', 'orders', day, key],
       queryFn: () =>
         ordersApi
-          .list({ status: key === 'ALL' ? undefined : key, deliveryFrom: day, deliveryTo: day, page: 1, pageSize: 1 })
+          .list({
+            status: key === 'ALL' ? undefined : key,
+            deliveryFrom: day,
+            deliveryTo: day,
+            // Offline sales aren't deliveries (MA-166 FR-8).
+            excludeSource: 'OFFLINE',
+            page: 1,
+            pageSize: 1,
+          })
           .then((d) => d.total),
       ...LIVE,
     })),

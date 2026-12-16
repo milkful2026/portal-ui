@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { OrderErrorCode, PageKey } from '../api/types';
 import { customerAccounts } from './db';
 import { appendLedger, customerSub, isoDay, mockOrders, mockPayments, walletLedger, withAdminFields } from './ordersDb';
+import { adminView, offlineSalesHandlers, OfflineMockOrder } from './offlineSalesHandlers';
 
 type PageGuard = (request: Request, page: PageKey, forbiddenCode: string) => Response | null;
 
@@ -50,7 +51,14 @@ function callerId(request: Request): string | null {
 }
 
 function summary(c: (typeof customerAccounts)[number]) {
-  return { id: c.id, cognitoSub: customerSub(c.id), name: c.name, mobile: c.mobile, status: c.status };
+  return {
+    id: c.id,
+    cognitoSub: customerSub(c.id),
+    name: c.name,
+    mobile: c.mobile,
+    status: c.status,
+    accountType: c.accountType,
+  };
 }
 
 /** Orders, Transactions and the customer lookup they use. `requirePage`
@@ -65,6 +73,25 @@ export function ordersHandlers(requirePage: PageGuard) {
         requirePage(request, 'transactions', 'FORBIDDEN');
       if (denied) return denied;
       const url = new URL(request.url);
+      // Name or mobile search, optionally by account type and status (MA-165).
+      const search = url.searchParams.get('search');
+      if (search !== null) {
+        const term = search.trim().toLowerCase();
+        if (term.length < 2) return fail('VALIDATION_ERROR', 'Search needs at least 2 characters', 400);
+        const accountType = url.searchParams.get('accountType');
+        const status = url.searchParams.get('status');
+        const digits = term.replace(/\D/g, '');
+        const items = customerAccounts
+          .filter(
+            (c) =>
+              (c.name.toLowerCase().includes(term) || (digits.length >= 2 && c.mobile.replace(/\D/g, '').includes(digits))) &&
+              (!accountType || c.accountType === accountType) &&
+              (!status || c.status === status),
+          )
+          .slice(0, Number(url.searchParams.get('limit') ?? 20))
+          .map(summary);
+        return ok({ items });
+      }
       const mobile = url.searchParams.get('mobile');
       if (mobile !== null) {
         let digits = mobile.replace(/\D/g, '');
@@ -86,19 +113,26 @@ export function ordersHandlers(requirePage: PageGuard) {
       if (paged instanceof Response) return paged;
       const q = url.searchParams;
       const orderId = q.get('orderId')?.toLowerCase();
-      const rows = mockOrders
+      const excluded = new Set((q.get('excludeSource') ?? '').split(',').filter(Boolean));
+      const paymentStatus = q.get('paymentStatus');
+      const matching = (mockOrders as OfflineMockOrder[])
         .filter(
           (o) =>
             (!q.get('status') || o.status === q.get('status')) &&
             (!q.get('source') || o.source === q.get('source')) &&
+            !excluded.has(o.source) &&
+            (!paymentStatus || o.offline?.paymentStatus === paymentStatus) &&
             (!q.get('userId') || o.userId === q.get('userId')) &&
             (!orderId || o.orderId.toLowerCase().includes(orderId)) &&
             (!q.get('deliveryFrom') || o.deliveryDate >= q.get('deliveryFrom')!) &&
             (!q.get('deliveryTo') || o.deliveryDate <= q.get('deliveryTo')!),
         )
-        .sort((a, b) => b.orderId.localeCompare(a.orderId))
-        .map(withAdminFields);
-      return ok(pageOf(rows, paged.page, paged.pageSize));
+        .sort((a, b) => b.orderId.localeCompare(a.orderId));
+      const rows = matching.map((o) => adminView(o, false));
+      const page = pageOf(rows, paged.page, paged.pageSize);
+      return ok(
+        paymentStatus ? { ...page, totalAmountPaise: matching.reduce((sum, o) => sum + o.amountPaise, 0) } : page,
+      );
     }),
 
     http.get('/v1/admin/orders/:orderId', ({ request, params }) => {
@@ -106,14 +140,19 @@ export function ordersHandlers(requirePage: PageGuard) {
       if (denied) return denied;
       const found = mockOrders.find((o) => o.orderId === params.orderId);
       if (!found) return fail(OrderErrorCode.ORDER_NOT_FOUND, `No order '${params.orderId as string}'`, 404);
-      return ok(withAdminFields(found));
+      return ok(adminView(found));
     }),
+
+    ...offlineSalesHandlers(requirePage),
 
     http.post('/v1/admin/orders/:orderId/cancel', async ({ request, params }) => {
       const denied = requirePage(request, 'orders', OrderErrorCode.FORBIDDEN);
       if (denied) return denied;
       const found = mockOrders.find((o) => o.orderId === params.orderId);
       if (!found) return fail(OrderErrorCode.ORDER_NOT_FOUND, `No order '${params.orderId as string}'`, 404);
+      if (found.source === 'OFFLINE') {
+        return fail('USE_OFFLINE_CANCEL', 'Cancel an offline sale from its own cancel action', 409);
+      }
       const body = (await request.json().catch(() => null)) as { reason?: string } | null;
       const reason = (body?.reason ?? '').trim();
       if (!reason) return fail(OrderErrorCode.VALIDATION_ERROR, 'A reason is required', 400);

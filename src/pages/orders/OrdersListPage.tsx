@@ -16,7 +16,8 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Link from '@mui/material/Link';
-import { OrderSource, OrderStatus } from '../../api/types';
+import { OfflinePaymentStatus, OrderSource, OrderStatus } from '../../api/types';
+import PaymentStatusChip from './offline/PaymentStatusChip';
 import { useOrdersQuery } from './hooks';
 import OrderStatusBadge from './OrderStatusBadge';
 import CustomerCell from '../../components/CustomerCell';
@@ -27,7 +28,7 @@ import { formatDate, formatDateTime } from '../../utils/formatters';
 import { formatPaise } from '../../utils/money';
 import { ORDER_SOURCE_LABELS, ORDER_STATUS_LABELS, REFUND_STATE_LABELS } from '../../utils/orderLabels';
 
-const FILTER_KEYS = ['q', 'mobile', 'status', 'source', 'from', 'to'] as const;
+const FILTER_KEYS = ['q', 'mobile', 'status', 'source', 'paymentStatus', 'from', 'to'] as const;
 
 function itemsLabel(count: number): string {
   return count === 1 ? '1 item' : `${count} items`;
@@ -49,6 +50,11 @@ export default function OrdersListPage() {
       userId: customerFilter.userId,
       status: (values.status || undefined) as OrderStatus | undefined,
       source: (values.source || undefined) as OrderSource | undefined,
+      // Payment status is for offline sales only (MA-166 FR-5).
+      paymentStatus:
+        values.source === 'OFFLINE' && values.paymentStatus
+          ? (values.paymentStatus as OfflinePaymentStatus)
+          : undefined,
       deliveryFrom: values.from || undefined,
       deliveryTo: values.to || undefined,
       page,
@@ -64,12 +70,29 @@ export default function OrdersListPage() {
   const orders = shown?.items ?? [];
   const pastTheEnd = useClampPage(shown, page, setPage);
   const customers = useCustomerNames(orders.map((o) => o.userId));
+  const unpaidOnly = values.source === 'OFFLINE' && values.paymentStatus === 'UNPAID';
+
+  function setSource(value: string) {
+    setFilter('source', value);
+    if (value !== 'OFFLINE') setFilter('paymentStatus', '');
+  }
+
+  function setPaymentStatus(value: string) {
+    setFilter('paymentStatus', value);
+    // Open credit: unpaid sales that weren't cancelled.
+    if (value === 'UNPAID') setFilter('status', 'CONFIRMED');
+  }
 
   return (
     <Box>
-      <Typography variant="h1" component="h1" sx={{ mb: 3 }}>
-        Orders
-      </Typography>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 3 }}>
+        <Typography variant="h1" component="h1">
+          Orders
+        </Typography>
+        <Button variant="contained" component={RouterLink} to="/orders/offline/new">
+          Record offline sale
+        </Button>
+      </Stack>
 
       <Stack direction="row" spacing={2} useFlexGap sx={{ mb: 3, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <TextField
@@ -109,7 +132,7 @@ export default function OrdersListPage() {
           label="Type"
           size="small"
           value={values.source}
-          onChange={(e) => setFilter('source', e.target.value)}
+          onChange={(e) => setSource(e.target.value)}
           sx={{ minWidth: 150 }}
         >
           <MenuItem value="">All</MenuItem>
@@ -119,6 +142,20 @@ export default function OrdersListPage() {
             </MenuItem>
           ))}
         </TextField>
+        {values.source === 'OFFLINE' && (
+          <TextField
+            select
+            label="Payment"
+            size="small"
+            value={values.paymentStatus}
+            onChange={(e) => setPaymentStatus(e.target.value)}
+            sx={{ minWidth: 140 }}
+          >
+            <MenuItem value="">All</MenuItem>
+            <MenuItem value="UNPAID">Unpaid</MenuItem>
+            <MenuItem value="PAID">Paid</MenuItem>
+          </TextField>
+        )}
         <TextField
           label="Delivery from"
           type="date"
@@ -170,6 +207,12 @@ export default function OrdersListPage() {
         <Alert severity="info">{hasFilters ? 'No orders match your filters.' : 'No orders yet.'}</Alert>
       )}
 
+      {unpaidOnly && shown && !isError && (
+        <Typography sx={{ mb: 2, fontWeight: 600 }}>
+          {shown.total} unpaid {shown.total === 1 ? 'sale' : 'sales'} · {formatPaise(shown.totalAmountPaise ?? 0)}
+        </Typography>
+      )}
+
       {shown && !isError && orders.length > 0 && (
         <TableContainer component={Paper} sx={{ overflowX: 'auto', opacity: isFetching ? 0.6 : 1 }}>
           <Table aria-label="Orders">
@@ -206,7 +249,12 @@ export default function OrdersListPage() {
                   <TableCell align="right">{formatPaise(order.amountPaise)}</TableCell>
                   <TableCell>{formatDate(order.deliveryDate)}</TableCell>
                   <TableCell>
-                    <OrderStatusBadge status={order.status} />
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                      <OrderStatusBadge status={order.status} />
+                      {order.source === 'OFFLINE' && order.paymentStatus === 'UNPAID' && (
+                        <PaymentStatusChip status="UNPAID" />
+                      )}
+                    </Stack>
                     {order.refundState && order.refundState !== 'NOT_REQUIRED' && (
                       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                         {REFUND_STATE_LABELS[order.refundState]}

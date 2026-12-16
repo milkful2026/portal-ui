@@ -89,6 +89,12 @@ export default defineConfig(({ mode }) => {
             changeOrigin: true,
             rewrite: (path: string) => path.replace(/^\/v1/, ''),
           },
+          // Catalog's public product search (offline sale product picker).
+          '/v1/search': {
+            target: 'http://localhost:8003',
+            changeOrigin: true,
+            rewrite: (path: string) => path.replace(/^\/v1/, ''),
+          },
           // Orders and Transactions: the Order (8009), Wallet (8006) and
           // Payment (8007) services, ports per services/local-dev's
           // docker-compose.yml. Like catalog, their routes have no /v1

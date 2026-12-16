@@ -20,6 +20,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 export const ORDER_SOURCE_LABELS: Record<OrderSource, string> = {
   SUBSCRIPTION: 'Subscription',
   CHECKOUT: 'One-time',
+  OFFLINE: 'Offline',
 };
 
 export const REFUND_STATE_LABELS: Record<RefundState, string> = {
