@@ -7,7 +7,9 @@ import {
 } from "react";
 import { useSearchParams } from "react-router-dom";
 
-export const PAGE_SIZE_OPTIONS = [20, 50, 100];
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+/** Used when the URL has no (or an unknown) page size. */
+export const DEFAULT_PAGE_SIZE = 20;
 
 /** A list page's filters and paging, kept in the URL so Back from a detail
  * page returns to the same filtered page. Changing a filter goes back to
@@ -35,7 +37,7 @@ export function useUrlFilters<K extends string>(keys: readonly K[]) {
   const sizeParam = Number(params.get("size"));
   const pageSize = PAGE_SIZE_OPTIONS.includes(sizeParam)
     ? sizeParam
-    : PAGE_SIZE_OPTIONS[0];
+    : DEFAULT_PAGE_SIZE;
 
   const update = useCallback(
     (change: (next: URLSearchParams) => void) => {

@@ -110,3 +110,42 @@ test('A link to a page past the end goes back to page 1', async ({ page }) => {
   await expect(page.getByText('1–1 of 1')).toBeVisible();
   await expect(page).not.toHaveURL(/page=4/);
 });
+
+for (const width of [1280, 1024]) {
+  test(`At ${width}px wide the Orders table fits the window with no sideways scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openOrders(page);
+    const table = page.getByRole('table', { name: 'Orders' });
+    await expect(table.getByRole('row')).toHaveCount(21);
+
+    // Real order IDs are ord_ + 32 hex characters, much longer than the mock
+    // ones; give the first row one so its wrapping is part of the layout check.
+    await table.getByRole('link', { name: 'ord_0026' }).evaluate((el) => {
+      el.textContent = 'ord_672331b1e3265600aaa126377bbafcaf';
+    });
+
+    const overflow = await page.evaluate(() => {
+      const t = document.querySelector('table[aria-label="Orders"]')!;
+      const box = t.parentElement!;
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        table: box.scrollWidth - box.clientWidth,
+      };
+    });
+    expect(overflow).toEqual({ page: 0, table: 0 });
+  });
+}
+
+test('Rows per page offers 10, 20, 50 and 100; 20 is the default', async ({ page }) => {
+  await openOrders(page);
+  const rows = page.getByRole('table', { name: 'Orders' }).getByRole('row');
+  await expect(rows).toHaveCount(21);
+
+  await page.getByRole('combobox', { name: /rows per page/i }).click();
+  await expect(page.getByRole('option')).toHaveText(['10', '20', '50', '100']);
+  await page.getByRole('option', { name: '10', exact: true }).click();
+
+  await expect(rows).toHaveCount(11); // header + 10
+  await expect(page.getByText('1–10 of 26')).toBeVisible();
+  await expect(page).toHaveURL(/size=10/);
+});

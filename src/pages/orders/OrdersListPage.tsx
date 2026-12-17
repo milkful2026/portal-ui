@@ -215,7 +215,17 @@ export default function OrdersListPage() {
 
       {shown && !isError && orders.length > 0 && (
         <TableContainer component={Paper} sx={{ overflowX: 'auto', opacity: isFetching ? 0.6 : 1 }}>
-          <Table aria-label="Orders">
+          {/* The table fits the page width: cells wrap, with tighter side
+              padding. Order IDs have no spaces (ord_ + 32 hex), so they break
+              anywhere; short values (item count, amount) stay in one piece. */}
+          <Table
+            aria-label="Orders"
+            sx={{
+              '& th, & td': { px: 1 },
+              '& td:first-of-type': { wordBreak: 'break-all', minWidth: 100 },
+              '& td:nth-of-type(4), & td:nth-of-type(5)': { whiteSpace: 'nowrap' },
+            }}
+          >
             <TableHead>
               <TableRow>
                 <TableCell component="th" scope="col">Order ID</TableCell>
