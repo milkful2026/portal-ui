@@ -25,7 +25,8 @@ export default function CustomerCell({ userId, customers }: { userId: string; cu
       ) : (
         <Typography variant="body2">{customer.name}</Typography>
       )}
-      <Typography variant="body2" color="text.secondary">
+      {/* nowrap: a mobile number never breaks at its hyphens. */}
+      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
         {customer.mobile}
       </Typography>
     </>

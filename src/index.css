@@ -30,6 +30,15 @@ body {
   min-height: 100vh;
 }
 
+/* body is a flex container, so #root is a flex item: by default it grows to
+   its content's width, and a wide table pushes the whole page past the
+   window. Fill the width and allow shrinking, so wide content scrolls inside
+   its own container instead. */
+#root {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 h1 {
   font-size: 3.2em;
   line-height: 1.1;

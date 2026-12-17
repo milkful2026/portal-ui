@@ -128,7 +128,13 @@ export default function AppLayout() {
         </Drawer>
       )}
 
-      <Box component="main" sx={{ flexGrow: 1, p: 3, width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` } }}>
+      {/* minWidth: 0 lets the main area shrink below its content's width (a flex
+          item's default is min-width: auto), so wide tables scroll inside their
+          own container instead of pushing the whole page past the window. */}
+      <Box
+        component="main"
+        sx={{ flexGrow: 1, minWidth: 0, p: 3, width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` } }}
+      >
         <Toolbar />
         <Outlet />
       </Box>
