@@ -5,7 +5,7 @@ test('Dashboard shows a widget for each page the admin can open', async ({ page 
   // Ops: customer_accounts, inventory, catalog, orders, transactions.
   await loginAs(page, OPS_ADMIN);
 
-  for (const name of ["Today's deliveries", 'Payments', 'Stock alerts', 'Customers']) {
+  for (const name of ["Today's deliveries", 'Recharge', 'Stock alerts', 'Customers']) {
     await expect(page.getByRole('region', { name })).toBeVisible();
   }
 
@@ -47,7 +47,7 @@ test('An admin whose role grants no pages sees no widgets', async ({ page }) => 
   // Finance: no pages in the seeded roles.
   await loginAs(page, FINANCE_ADMIN);
   await expect(page.getByText('Nothing to show here for your role yet.')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Payments' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Recharge' })).toHaveCount(0);
 });
 
 test('Clicking a donut slice opens Customers filtered to that status', async ({ page }) => {

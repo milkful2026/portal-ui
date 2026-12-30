@@ -27,7 +27,7 @@ export default function TransactionsPage() {
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab value="wallet" label="Wallet" id="tab-wallet" aria-controls="panel-wallet" />
-        <Tab value="payments" label="Payments" id="tab-payments" aria-controls="panel-payments" />
+        <Tab value="payments" label="Recharge" id="tab-payments" aria-controls="panel-payments" />
       </Tabs>
       <Box role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'wallet' ? <WalletEntriesTab /> : <PaymentsTab />}

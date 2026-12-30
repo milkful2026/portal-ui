@@ -22,8 +22,8 @@ test("A customer's page links to their orders, wallet entries and payments", asy
   await expect(wallet.getByRole('row').filter({ hasNotText: 'Priya Sharma' })).toHaveCount(1); // the header
 
   await page.goBack();
-  await page.getByRole('link', { name: 'Payments' }).click();
-  await expect(page.getByRole('tab', { name: 'Payments' })).toHaveAttribute('aria-selected', 'true');
-  const payments = page.getByRole('table', { name: 'Payments' });
+  await page.getByRole('link', { name: 'Recharge' }).click();
+  await expect(page.getByRole('tab', { name: 'Recharge' })).toHaveAttribute('aria-selected', 'true');
+  const payments = page.getByRole('table', { name: 'Recharge' });
   await expect(payments.getByRole('row')).toHaveCount(3); // header + Priya's two payments
 });

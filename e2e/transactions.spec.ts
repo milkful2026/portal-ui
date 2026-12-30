@@ -1,6 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { loginAs, OPS_ADMIN } from './helpers';
 
+/** Not just sorted: also has distinct values, so an unsorted page can't pass by accident. */
+function isSorted(values: number[], dir: 'asc' | 'desc'): boolean {
+  const sorted = [...values].sort((a, b) => (dir === 'asc' ? a - b : b - a));
+  return values.length > 1 && new Set(values).size > 1 && values.every((v, i) => v === sorted[i]);
+}
+
 async function openTransactions(page: import('@playwright/test').Page) {
   await loginAs(page, OPS_ADMIN);
   await page.getByRole('link', { name: 'Transactions', exact: true }).click();
@@ -23,12 +29,66 @@ test('Wallet tab lists ledger entries and filters by type and customer', async (
   await expect(table).toContainText('Rohan Enterprises');
 });
 
-test('Payments tab lists payments and opens one', async ({ page }) => {
+test('Wallet tab links an order payment to its order', async ({ page }) => {
   await openTransactions(page);
-  await page.getByRole('tab', { name: 'Payments' }).click();
+  const table = page.getByRole('table', { name: 'Wallet entries' });
+  const row = table.getByRole('row').filter({ hasText: 'Order payment' }).first();
+  const link = row.getByRole('link', { name: /^ord_/ });
+  const orderId = (await link.textContent())!.trim();
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await expect(page.getByText(orderId).first()).toBeVisible();
+});
+
+test('Wallet tab sorts by a column header, newest first by default', async ({ page }) => {
+  await openTransactions(page);
+  const table = page.getByRole('table', { name: 'Wallet entries' });
+  const dateHeader = table.getByRole('columnheader', { name: 'Date' });
+  await expect(dateHeader).toHaveAttribute('aria-sort', 'descending');
+
+  const amounts = async () =>
+    (await table.locator('tbody tr td:nth-child(6)').allTextContents()).map((t) =>
+      Number(t.replace(/[^\d.-]/g, '')),
+    );
+
+  await table.getByRole('button', { name: 'Amount' }).click();
+  await expect(page).toHaveURL(/sort=amountPaise&dir=desc/);
+  await expect(table.getByRole('columnheader', { name: 'Amount' })).toHaveAttribute('aria-sort', 'descending');
+  // The rows change once the new page arrives, after the header does: wait for them.
+  await expect.poll(async () => isSorted(await amounts(), 'desc')).toBe(true);
+
+  await table.getByRole('button', { name: 'Amount' }).click();
+  await expect(page).toHaveURL(/dir=asc/);
+  await expect(table.getByRole('columnheader', { name: 'Amount' })).toHaveAttribute('aria-sort', 'ascending');
+  await expect.poll(async () => isSorted(await amounts(), 'asc')).toBe(true);
+});
+
+test('Recharge tab sorts by a column header, newest first by default', async ({ page }) => {
+  await openTransactions(page);
+  await page.getByRole('tab', { name: 'Recharge' }).click();
+  const table = page.getByRole('table', { name: 'Recharge' });
+  await expect(table.getByRole('columnheader', { name: 'Created' })).toHaveAttribute('aria-sort', 'descending');
+
+  const amounts = async () =>
+    (await table.locator('tbody tr td:nth-child(5)').allTextContents()).map((t) => Number(t.replace(/[^\d.-]/g, '')));
+
+  await table.getByRole('button', { name: 'Amount' }).click();
+  await expect(page).toHaveURL(/tab=payments.*sort=amountPaise&dir=desc/);
+  await expect(table.getByRole('columnheader', { name: 'Amount' })).toHaveAttribute('aria-sort', 'descending');
+  // The rows change once the new page arrives, after the header does: wait for them.
+  await expect.poll(async () => isSorted(await amounts(), 'desc')).toBe(true);
+
+  await table.getByRole('button', { name: 'Amount' }).click();
+  await expect(table.getByRole('columnheader', { name: 'Amount' })).toHaveAttribute('aria-sort', 'ascending');
+  await expect.poll(async () => isSorted(await amounts(), 'asc')).toBe(true);
+});
+
+test('Recharge tab lists payments and opens one', async ({ page }) => {
+  await openTransactions(page);
+  await page.getByRole('tab', { name: 'Recharge' }).click();
   await expect(page).toHaveURL(/tab=payments/);
 
-  const table = page.getByRole('table', { name: 'Payments' });
+  const table = page.getByRole('table', { name: 'Recharge' });
   await expect(table.getByRole('row')).toHaveCount(7);
 
   await page.getByRole('combobox', { name: 'Status' }).click();

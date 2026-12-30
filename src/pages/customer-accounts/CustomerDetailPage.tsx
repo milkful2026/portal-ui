@@ -256,7 +256,7 @@ function CustomerActivityLinks({
   const links = [
     hasPage('orders') && { label: 'Orders', to: `/orders?${query}`, icon: <ReceiptLongIcon /> },
     hasPage('transactions') && { label: 'Wallet', to: `/transactions?${query}`, icon: <AccountBalanceWalletIcon /> },
-    hasPage('transactions') && { label: 'Payments', to: `/transactions?tab=payments&${query}`, icon: <PaymentsIcon /> },
+    hasPage('transactions') && { label: 'Recharge', to: `/transactions?tab=payments&${query}`, icon: <PaymentsIcon /> },
   ].filter((link): link is { label: string; to: string; icon: JSX.Element } => Boolean(link));
   if (links.length === 0) return null;
   return (

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { OrderErrorCode, PageKey } from '../api/types';
+import { AdminPayment, OrderErrorCode, PageKey, WalletLedgerEntry } from '../api/types';
 import { customerAccounts } from './db';
 import { appendLedger, customerSub, isoDay, mockOrders, mockPayments, walletLedger, withAdminFields } from './ordersDb';
 import { adminView, offlineSalesHandlers, OfflineMockOrder } from './offlineSalesHandlers';
@@ -40,6 +40,40 @@ function inDays(createdAt: string | null, from: string | null, to: string | null
 }
 
 /** Who made the request (this mock's own unsigned JWT `sub`). */
+/** Like the Wallet service: "createdAt" sorts by entry id (time order);
+ * other columns break ties on id, in the same direction. */
+function walletOrder(sortBy: string, sortDir: string) {
+  const sign = sortDir === 'asc' ? 1 : -1;
+  const idOf = (e: WalletLedgerEntry) => Number(e.id.slice(4));
+  const valueOf = (e: WalletLedgerEntry): string | number =>
+    sortBy === 'type' ? e.type : sortBy === 'amountPaise' ? e.amountPaise : sortBy === 'balanceAfterPaise' ? e.balanceAfterPaise : 0;
+  return (a: WalletLedgerEntry, b: WalletLedgerEntry) => {
+    const x = valueOf(a);
+    const y = valueOf(b);
+    const byColumn = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+    return sign * (byColumn || idOf(a) - idOf(b));
+  };
+}
+
+/** Like the Payment service: ties break on createdAt then id, in the same
+ * direction; a payment with no method sorts last either way. */
+function paymentOrder(sortBy: string, sortDir: string) {
+  const sign = sortDir === 'asc' ? 1 : -1;
+  const valueOf = (p: AdminPayment): string | number | null =>
+    sortBy === 'method' ? p.method : sortBy === 'amountPaise' ? p.amountPaise : sortBy === 'status' ? p.status : 0;
+  return (a: AdminPayment, b: AdminPayment) => {
+    const x = valueOf(a);
+    const y = valueOf(b);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else {
+      const byColumn = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+      if (byColumn) return sign * byColumn;
+    }
+    return sign * ((a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.paymentId.localeCompare(b.paymentId));
+  };
+}
+
 function callerId(request: Request): string | null {
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   try {
@@ -195,7 +229,7 @@ export function ordersHandlers(requirePage: PageGuard) {
             (!q.get('userId') || e.userId === q.get('userId')) &&
             inDays(e.createdAt, q.get('from'), q.get('to')),
         )
-        .sort((a, b) => Number(b.id.slice(4)) - Number(a.id.slice(4)));
+        .sort(walletOrder(q.get('sortBy') ?? 'createdAt', q.get('sortDir') ?? 'desc'));
       return ok(pageOf(rows, paged.page, paged.pageSize));
     }),
 
@@ -214,7 +248,7 @@ export function ordersHandlers(requirePage: PageGuard) {
             (!q.get('userId') || p.userId === q.get('userId')) &&
             inDays(p.createdAt, q.get('from'), q.get('to')),
         )
-        .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+        .sort(paymentOrder(q.get('sortBy') ?? 'createdAt', q.get('sortDir') ?? 'desc'))
         .map((p) => {
           const { events, ...payment } = p; // the list has no events; the detail does
           void events;

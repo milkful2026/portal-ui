@@ -77,6 +77,22 @@ export function useUrlFilters<K extends string>(keys: readonly K[]) {
     [update],
   );
 
+  /** The list's sort, as `sort` and `dir` in the URL. A new sort goes
+   * back to page 1. Not a filter: Clear filters keeps it. */
+  const sortKey = params.get("sort") ?? "";
+  const dirParam = params.get("dir");
+  const sortDir: "asc" | "desc" | "" =
+    dirParam === "asc" || dirParam === "desc" ? dirParam : "";
+  const setSort = useCallback(
+    (key: string, dir: "asc" | "desc") =>
+      update((next) => {
+        next.set("sort", key);
+        next.set("dir", dir);
+        next.delete("page");
+      }),
+    [update],
+  );
+
   const clearFilters = useCallback(
     () =>
       update((next) => {
@@ -98,6 +114,9 @@ export function useUrlFilters<K extends string>(keys: readonly K[]) {
     setPageSize,
     clearFilters,
     hasFilters,
+    sortKey,
+    sortDir,
+    setSort,
   };
 }
 

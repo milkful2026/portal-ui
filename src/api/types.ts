@@ -908,12 +908,17 @@ export interface WalletLedgerEntry {
   createdAt: string;
 }
 
+export type WalletSortKey = 'createdAt' | 'type' | 'amountPaise' | 'balanceAfterPaise';
+
 export interface WalletTransactionFilters {
   types?: LedgerType[];
   userId?: string;
   /** YYYY-MM-DD, IST days. */
   from?: string;
   to?: string;
+  /** Server default: createdAt, newest first. */
+  sortBy?: WalletSortKey;
+  sortDir?: 'asc' | 'desc';
   page: number;
   pageSize: number;
 }
@@ -947,12 +952,17 @@ export interface AdminPaymentDetail extends AdminPayment {
   events: PaymentEventSummary[];
 }
 
+export type PaymentSortKey = 'createdAt' | 'method' | 'amountPaise' | 'status';
+
 export interface PaymentFilters {
   status?: PaymentStatus;
   purpose?: PaymentPurpose;
   userId?: string;
   from?: string;
   to?: string;
+  /** Server default: createdAt, newest first. */
+  sortBy?: PaymentSortKey;
+  sortDir?: 'asc' | 'desc';
   page: number;
   pageSize: number;
 }
