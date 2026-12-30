@@ -10,14 +10,16 @@ import TableHead from '@mui/material/TableHead';
 import TablePagination from '@mui/material/TablePagination';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
-import { PaymentStatus } from '../../api/types';
+import { PaymentSortKey, PaymentStatus } from '../../api/types';
 import CustomerCell from '../../components/CustomerCell';
 import ListStates from '../../components/ListStates';
+import SortHeader from '../../components/SortHeader';
 import { useCustomerFilter, useCustomerNames } from '../../hooks/useCustomerNames';
 import { PAGE_SIZE_OPTIONS, useClampPage, useUrlFilters } from '../../hooks/useUrlFilters';
 import { formatDateTime } from '../../utils/formatters';
 import { formatPaise } from '../../utils/money';
 import { PAYMENT_STATUS_LABELS } from '../../utils/orderLabels';
+import { SortState } from '../../utils/tableSort';
 import { usePaymentsQuery } from './hooks';
 import PaymentDetailDialog from './PaymentDetailDialog';
 import PaymentStatusBadge from './PaymentStatusBadge';
@@ -25,10 +27,20 @@ import TransactionFilters from './TransactionFilters';
 
 const FILTER_KEYS = ['mobile', 'status', 'from', 'to'] as const;
 
-/** Online payments (wallet recharges through Razorpay), newest first. */
+const SORT_KEYS: readonly PaymentSortKey[] = ['createdAt', 'method', 'amountPaise', 'status'];
+const DEFAULT_SORT: SortState<PaymentSortKey> = { key: 'createdAt', direction: 'desc' };
+
+/** Online payments (wallet recharges through Razorpay), newest first
+ * unless a column header picks another sort. The server sorts, so the
+ * order runs across every page, not just the one shown. */
 export default function PaymentsTab() {
-  const { values, page, pageSize, setFilter, setPage, setPageSize, clearFilters, hasFilters } =
-    useUrlFilters(FILTER_KEYS);
+  const {
+    values, page, pageSize, setFilter, setPage, setPageSize, clearFilters, hasFilters, sortKey, sortDir, setSort,
+  } = useUrlFilters(FILTER_KEYS);
+  const sort: SortState<PaymentSortKey> = SORT_KEYS.includes(sortKey as PaymentSortKey)
+    ? { key: sortKey as PaymentSortKey, direction: sortDir || 'desc' }
+    : DEFAULT_SORT;
+  const onSort = (next: SortState<PaymentSortKey>) => setSort(next.key, next.direction);
   const customerFilter = useCustomerFilter(values.mobile);
   const dateRangeInvalid = Boolean(values.from && values.to && values.from > values.to);
   const filtersInvalid = customerFilter.error || dateRangeInvalid;
@@ -40,6 +52,8 @@ export default function PaymentsTab() {
       userId: customerFilter.userId,
       from: values.from || undefined,
       to: values.to || undefined,
+      sortBy: sort.key,
+      sortDir: sort.direction,
       page,
       pageSize,
     },
@@ -80,7 +94,7 @@ export default function PaymentsTab() {
       </TransactionFilters>
 
       <ListStates
-        what="payments"
+        what="recharges"
         filtersInvalid={filtersInvalid}
         waiting={!customerFilter.ready || isLoading || (isFetching && !data)}
         isError={isError}
@@ -91,15 +105,15 @@ export default function PaymentsTab() {
 
       {shown && !isError && payments.length > 0 && (
         <TableContainer component={Paper} sx={{ overflowX: 'auto', opacity: isFetching ? 0.6 : 1 }}>
-          <Table aria-label="Payments">
+          <Table aria-label="Recharge">
             <TableHead>
               <TableRow>
-                <TableCell component="th" scope="col">Payment ID</TableCell>
-                <TableCell component="th" scope="col">Created</TableCell>
+                <TableCell component="th" scope="col">Recharge ID</TableCell>
+                <SortHeader label="Created" column="createdAt" sort={sort} onSort={onSort} firstDirection="desc" />
                 <TableCell component="th" scope="col">Customer</TableCell>
-                <TableCell component="th" scope="col">Method</TableCell>
-                <TableCell component="th" scope="col" align="right">Amount</TableCell>
-                <TableCell component="th" scope="col">Status</TableCell>
+                <SortHeader label="Method" column="method" sort={sort} onSort={onSort} />
+                <SortHeader label="Amount" column="amountPaise" sort={sort} onSort={onSort} firstDirection="desc" align="right" />
+                <SortHeader label="Status" column="status" sort={sort} onSort={onSort} />
               </TableRow>
             </TableHead>
             <TableBody>

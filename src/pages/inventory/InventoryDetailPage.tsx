@@ -16,7 +16,6 @@ import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import Paper from '@mui/material/Paper';
 import TablePagination from '@mui/material/TablePagination';
-import TableSortLabel from '@mui/material/TableSortLabel';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AdjustStockDialog from './AdjustStockDialog';
 import ReceiveStockDialog from './ReceiveStockDialog';
@@ -24,7 +23,8 @@ import { useInventoryAuditLogQuery, useInventoryDetailQuery, useProductBatchesQu
 import InventoryStockStateBadge from './InventoryStockStateBadge';
 import SellingSwitch from './SellingSwitch';
 import { formatDate, formatDateTime } from '../../utils/formatters';
-import { nextSort, SortDirection, SortState, sortRows, timeValue } from '../../utils/tableSort';
+import SortHeader from '../../components/SortHeader';
+import { SortState, sortRows, timeValue } from '../../utils/tableSort';
 import { InventoryAuditLogEntry, StockBatch } from '../../api/types';
 import { useAdminNames } from '../../hooks/useAdminNames';
 
@@ -68,35 +68,6 @@ function auditValue(entry: InventoryAuditLogEntry, key: AuditSortKey, nameOf: (i
     default:
       return entry[key];
   }
-}
-
-/** A column header that sorts its table when clicked. Dates start newest
- * first; other columns start ascending. */
-function SortHeader<K extends string>({
-  label,
-  column,
-  sort,
-  onSort,
-  firstDirection = 'asc',
-}: {
-  label: string;
-  column: K;
-  sort: SortState<K>;
-  onSort: (next: SortState<K>) => void;
-  firstDirection?: SortDirection;
-}) {
-  const active = sort.key === column;
-  return (
-    <TableCell component="th" scope="col" sortDirection={active ? sort.direction : false}>
-      <TableSortLabel
-        active={active}
-        direction={active ? sort.direction : firstDirection}
-        onClick={() => onSort(nextSort(sort, column, firstDirection))}
-      >
-        {label}
-      </TableSortLabel>
-    </TableCell>
-  );
 }
 
 /** Rows per page for the Batches and Audit Trail tables. */

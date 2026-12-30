@@ -42,7 +42,7 @@ export default function PaymentDetailDialog({ paymentId, onClose }: { paymentId:
 
   return (
     <Dialog open={Boolean(paymentId)} onClose={onClose} fullWidth maxWidth="md" aria-labelledby="payment-title">
-      <DialogTitle id="payment-title">Payment</DialogTitle>
+      <DialogTitle id="payment-title">Recharge</DialogTitle>
       <DialogContent>
         {isLoading && (
           <Box role="status" aria-busy="true" sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 2 }}>
@@ -65,7 +65,7 @@ export default function PaymentDetailDialog({ paymentId, onClose }: { paymentId:
         {payment && (
           <>
             <Stack direction="row" spacing={4} useFlexGap sx={{ flexWrap: 'wrap', mb: 3 }}>
-              <Field label="Payment ID">{payment.paymentId}</Field>
+              <Field label="Recharge ID">{payment.paymentId}</Field>
               <Field label="Status">
                 <PaymentStatusBadge status={payment.status} />
               </Field>

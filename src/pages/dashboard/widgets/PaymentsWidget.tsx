@@ -28,7 +28,7 @@ const RUPEES_SHORT = new Intl.NumberFormat("en-IN", {
 });
 
 /** Money collected through wallet recharges: a column per day for the last
- * week. Clicking a day opens that day's confirmed payments. */
+ * week. Clicking a day opens that day's confirmed recharges. */
 export default function PaymentsWidget({ today }: { today: string }) {
   const navigate = useNavigate();
   const { totals, failedToday, from, isPending, isError, refetch } =
@@ -38,11 +38,11 @@ export default function PaymentsWidget({ today }: { today: string }) {
 
   return (
     <WidgetCard
-      title="Payments"
+      title="Recharge"
       subtitle={`Confirmed wallet recharges, last ${PAYMENT_PERIOD_DAYS} days · click a day to open it`}
       icon={<AccountBalanceWalletIcon />}
       to={paymentsUrl({ from: today, to: today })}
-      linkLabel="View today's payments"
+      linkLabel="View today's recharges"
       isPending={isPending}
       isError={isError}
       onRetry={refetch}
@@ -51,7 +51,7 @@ export default function PaymentsWidget({ today }: { today: string }) {
           {[...daily].reverse().map((d) => (
             <StatRow
               key={d.day}
-              label={`${dayLabel(d.day)} · ${d.count} ${d.count === 1 ? "payment" : "payments"}`}
+              label={`${dayLabel(d.day)} · ${d.count} ${d.count === 1 ? "recharge" : "recharges"}`}
               value={formatPaise(d.paise)}
               to={paymentsUrl({ status: "CONFIRMED", from: d.day, to: d.day })}
             />
@@ -76,7 +76,7 @@ export default function PaymentsWidget({ today }: { today: string }) {
           </Typography>
           {totals.periodCount === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ my: 3 }}>
-              No confirmed payments in the last {PAYMENT_PERIOD_DAYS} days.
+              No confirmed recharges in the last {PAYMENT_PERIOD_DAYS} days.
             </Typography>
           ) : (
             <BarChart
@@ -107,7 +107,7 @@ export default function PaymentsWidget({ today }: { today: string }) {
                   color: CHART_DATA,
                   valueFormatter: (_, { dataIndex }) => {
                     const d = daily[dataIndex];
-                    return `${formatPaise(d.paise)} from ${d.count} ${d.count === 1 ? "payment" : "payments"}`;
+                    return `${formatPaise(d.paise)} from ${d.count} ${d.count === 1 ? "recharge" : "recharges"}`;
                   },
                 },
               ]}
@@ -129,7 +129,7 @@ export default function PaymentsWidget({ today }: { today: string }) {
           />
           {!totals.complete && (
             <Typography variant="caption" color="text.secondary">
-              Too many payments to add up here from {from}. Open Transactions
+              Too many recharges to add up here from {from}. Open Transactions
               for the full list.
             </Typography>
           )}
